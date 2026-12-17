@@ -57,7 +57,7 @@ const cases:Record<string,()=>Promise<ToolOutput>> = {
 test("live registry has valid routes, categories, metadata and exercised tool IDs",() => {
   const ids = tools.map(tool => tool.id);
   assert.equal(new Set(ids).size,ids.length);
-  const browserCases = ["image-compress","image-convert","image-resize","image-rotate","image-info","qr-code"];
+  const browserCases = ["image-compress","image-convert","image-resize","image-rotate","image-info","qr-code","csv-reconciliation"];
   assert.deepEqual([...ids].sort(),[...Object.keys(cases),...browserCases,...studioTools.map(t=>t.id),...operations.keys(),...[...daily,...documents,...calculators].map(t=>t.id)].sort());
   for (const tool of tools) {
     assert.match(tool.id,/^[a-z0-9-]+$/); assert.ok(categories.some(category => category.id===tool.category));
