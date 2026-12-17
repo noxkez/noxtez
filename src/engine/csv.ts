@@ -19,7 +19,7 @@ export function parseDelimitedRows(text: string, delimiter: CsvDelimiter = ",") 
     else if (ch === "\r" || ch === "\n") {
       line();
       if (ch === "\r" && text[index + 1] === "\n") index++;
-    } else if (state === "closing") throw new Error("Only the selected delimiter or a line break may follow a closing quote.");
+    } else if (state === "closing") throw new Error("Only a delimiter or line break may follow a closing quote.");
     else if (ch === '"') {
       if (state !== "start") throw new Error("Quotes must enclose an entire CSV field.");
       state = "quote";
@@ -29,8 +29,8 @@ export function parseDelimitedRows(text: string, delimiter: CsvDelimiter = ",") 
   if (row.length || state !== "start") line();
   return rows;
 }
-export function parseCsv(text: string) {
-  const [headers, ...data] = parseDelimitedRows(text);
+export function parseCsv(text: string, delimiter: CsvDelimiter = ",") {
+  const [headers, ...data] = parseDelimitedRows(text, delimiter);
   if (!headers?.length || headers.some(header => !header.trim()) || new Set(headers).size !== headers.length) throw new Error("Provide a CSV header row with unique, nonempty names.");
   for (const [index, cells] of data.entries()) {
     if (cells.length !== headers.length) throw new Error("CSV record " + (index + 2) + " has a different field count than the header.");
