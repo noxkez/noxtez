@@ -588,3 +588,13 @@ body .tool-home-stage .sponsor-board .ad-tile :is(img,.ad-logo) { width:40px; he
   body .tool-home-stage .sponsor-board .ad-tile { min-height:68px; padding:10px 11px; gap:11px; }
   body .tool-home-stage .sponsor-board .ad-tile :is(img,.ad-logo) { width:38px; height:38px; }
 }
+
+body .tool-home-stage .tool-home-main { display:grid; min-width:0; gap:18px; }
+body .tool-home-stage .sponsor-board { grid-row:auto; align-self:start; }
+@media (min-width:1050px) {
+  body .tool-home-stage:has(.sponsor-board) { grid-template-columns:minmax(0,1.65fr) minmax(312px,1fr); align-items:start; }
+  body .tool-home-stage .sponsor-board .board-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:640px) {
+  body .tool-home-stage .tool-home-secondary { display:none; }
+}

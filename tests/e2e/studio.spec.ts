@@ -22,12 +22,14 @@ async function imageFile(page:Page){
  });
  return {name:"sample.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")};
 }
-test("home browsing, themes, file privacy and clipboard detection",async({page})=>{
+test("home quick actions, themes, file privacy and clipboard detection",async({page})=>{
  await page.setViewportSize({width:1366,height:830});
  await page.goto("/");
- await expect(page.getByRole("link",{name:"Browse all tools",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Quick actions"})).toBeVisible();
  await page.getByRole("button",{name:"Pause animation"}).click();
  await expect(page.locator(".drop-scene")).toHaveClass(/paused/);
+ await page.getByRole("button",{name:"Design",exact:true}).click();
+ await expect(page.locator(".quick-grid a")).toHaveCount(12);
  await page.evaluate(()=>{const data=new DataTransfer();data.setData("text/plain","#16aaee");window.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data}));});
  await expect(page).toHaveURL(/hex-color-picker$/);
  await expect(page.getByLabel("HEX",{exact:true})).toHaveValue("#16aaee");
