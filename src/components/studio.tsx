@@ -50,7 +50,7 @@ export function Studio({tool}:{tool:Tool}){
     {tool.input==="file"&&<div className={"visual-loader "+(files.length?"loaded":"")}>
       <input ref={picker} hidden aria-label="Open local file" type="file" accept={accept} multiple={tool.multiple} onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value="";}}/>
       <button className="button button-primary" type="button" disabled={checking} onClick={()=>picker.current?.click()}><FileUp size={17}/>{checking?"Checking files…":files.length?tool.multiple?"Add files":"Replace file":tool.multiple?"Choose files":"Choose a file"}</button>
-      <span role="status">{files.length?files.length===1?files[0].name:files.length+" files":"or drop "+fileLabel+" here · "+fileSize(tool.maxBytes)+" per file"}{tool.multiple&&<small> · Up to {tool.maxFiles} files, {fileSize(MAX_BATCH_BYTES)} total</small>}</span>
+      <span role="status">{files.length?files.length===1?files[0].name:files.length+" files":"or drop "+fileLabel+" here · "+fileSize(tool.maxBytes)+" per file"}{tool.multiple&&<small> · Up to {tool.maxFiles} files, {fileSize(tool.maxInputBatchBytes ?? MAX_BATCH_BYTES)} total</small>}</span>
       {!!files.length&&<button className="button button-outline" onClick={()=>{token.current++;setChecking(false);setFiles([]);restart(n=>n+1);setError("");}}>Clear</button>}
     </div>}
     {error&&<p className="form-error" role="alert">{error}</p>}

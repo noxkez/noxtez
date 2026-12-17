@@ -9,7 +9,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Design & Colors | 6 |
 | Audio & Video | 8 |
 | Developer & Code | 47 |
-| Data & Spreadsheets | 59 |
+| Data & Spreadsheets | 61 |
 | Text & Writing | 29 |
 | Security & Privacy | 5 |
 | Business & Finance | 49 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1002** |
+| **Total** | **1004** |
 
 ## PDF & Documents
 
@@ -160,6 +160,7 @@ This file lists each registered tool once. The public directory filters entries 
 
 | Tool | Route |
 | --- | --- |
+| Append CSV Files | `/tools/csv-append` |
 | All Conditions True | `/tools/sheet-and` |
 | Any Condition True | `/tools/sheet-or` |
 | Blank Cell Count | `/tools/sheet-countblank` |
@@ -213,6 +214,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Select Matrix Columns | `/tools/sheet-choosecols` |
 | Select Matrix Rows | `/tools/sheet-chooserows` |
 | Sort a Matrix | `/tools/sheet-sort` |
+| Split CSV | `/tools/csv-split` |
 | Spreadsheet Subtotal | `/tools/sheet-subtotal` |
 | Stack Tables Vertically | `/tools/sheet-vstack` |
 | Transpose a Table | `/tools/sheet-transpose` |

@@ -1,4 +1,5 @@
-export function parseCsv(text: string) {
+export type CsvDelimiter = "," | ";" | "\t";
+export function parseCsv(text: string, delimiter: CsvDelimiter = ",") {
   type State = "start" | "value" | "quote" | "closing";
   let state: State = "start";
   let row: string[] = [];
@@ -13,11 +14,11 @@ export function parseCsv(text: string) {
       if (ch === '"' && text[index + 1] === '"') { value += '"'; index++; }
       else if (ch === '"') state = "closing";
       else value += ch;
-    } else if (ch === ",") cell();
+    } else if (ch === delimiter) cell();
     else if (ch === "\r" || ch === "\n") {
       line();
       if (ch === "\r" && text[index + 1] === "\n") index++;
-    } else if (state === "closing") throw new Error("Only a comma or line break may follow a closing quote.");
+    } else if (state === "closing") throw new Error("Only a delimiter or line break may follow a closing quote.");
     else if (ch === '"') {
       if (state !== "start") throw new Error("Quotes must enclose an entire CSV field.");
       state = "quote";

@@ -30,7 +30,7 @@ export type Format = "PDF" | "PNG" | "JPEG" | "WebP" | "CSV" | "JSON" | "TEXT";
 export type Definition = {
   id: string; title: string; category: CategoryId; description: string; keywords: string;
   guide: string; studio?:"subtitle-studio"|"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
-  fields?: InputField[]; icon?: string; sample?: string; multiple?: boolean; maxFiles?: number;
+  fields?: InputField[]; icon?: string; sample?: string; multiple?: boolean; maxFiles?: number; maxInputBytes?: number; maxInputBatchBytes?: number;
 };
 const definitions: Definition[] = [
   { id: "pdf-merge", title: "Merge PDF", category: "pdf", icon: "merge", description: "Combine multiple PDF files into one document.", keywords: "join combine append concatenate several four pdfs", guide: "Select at least two PDFs. Use the arrow controls to set their order, then download the combined PDF.", input: "file", formats: ["PDF"], output: "PDF", multiple: true, maxFiles: 12 },
@@ -87,7 +87,7 @@ function relatedTools(tool:Definition){
 const customIcons:Record<string,string>={"image-crop":"crop","image-rotate":"rotate","image-resize":"resize","image-colors":"pick","image-flip":"flip","image-watermark":"stamp","photo-editor":"edit","image-border":"frame","image-blur":"blur","strip-metadata":"metadata","meme-maker":"text","screenshot-studio":"camera","pdf-annotate":"highlight","pdf-links":"link","pdf-bookmarks":"bookmark","pdf-ocr":"scan","pdf-text-editor":"write","pdf-editor":"write","pdf-sign":"signature","pdf-whiteout":"erase","pdf-shapes":"draw","pdf-logo":"image","zip-create":"archive","zip-extract":"archive","hex-color-picker":"pick","contrast-studio":"contrast"};
 export const tools: Tool[] = definitions.map(tool => ({
   ...tool, icon:customIcons[tool.id]??tool.icon, slug: tool.id, subcategory: tool.input === "file" ? "Files" : "Utilities",
-  environment: "browser", maxBytes: tool.input === "file" ? 25_000_000 : 1_000_000,
+  environment: "browser", maxBytes: tool.maxInputBytes ?? (tool.input === "file" ? 25_000_000 : 1_000_000),
   permissions: [], implementation: "implemented", testStatus: "verified", version: "1.0.0",
   seo: { title: tool.title, description: tool.description },
   related: relatedTools(tool),
