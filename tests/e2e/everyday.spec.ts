@@ -133,6 +133,6 @@ test("white, one-click black, all tools and local preferences", async ({ page })
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Play", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.goto("/tools");
-  await expect(page.locator(".tool-grid .tool-card")).toHaveCount(1002);
+  await expect(page.locator(".tool-grid .tool-card")).toHaveCount(1005);
   await expect(page.getByText(/Show more tools/)).toHaveCount(0);
 });
