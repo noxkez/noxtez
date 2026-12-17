@@ -515,3 +515,62 @@ body .preferences [role="status"] {
     padding: 7px 3px;
   }
 }
+
+/* The homepage is the file workflow followed by the owner-managed sponsor board. */
+body .tool-home-stage { grid-template-columns:minmax(0,1fr); }
+body .tool-home-stage .sponsor-board {
+  grid-row:2; max-height:none; gap:10px; padding:clamp(11px,2vw,20px);
+}
+body .tool-home-stage .sponsor-board .board-grid {
+  grid-auto-flow:row; grid-template-columns:minmax(0,1fr);
+  grid-auto-columns:auto; grid-auto-rows:auto; overflow:visible; padding:0; gap:9px;
+}
+body .tool-home-stage .sponsor-board .ad-tile {
+  position:relative; grid-column:auto; min-height:76px; padding:11px 14px; gap:13px;
+}
+body .tool-home-stage .sponsor-board .ad-tile strong {
+  display:block; white-space:normal; overflow-wrap:anywhere;
+}
+body .tool-home-stage .sponsor-board .ad-tile small { display:-webkit-box; }
+body .tool-home-stage .sponsor-board .ad-tile :is(img,.ad-logo) { width:40px; height:40px; }
+@media (max-width:640px) {
+  body .tool-home-stage .sponsor-board .ad-tile { min-height:68px; padding:10px 11px; gap:11px; }
+  body .tool-home-stage .sponsor-board .ad-tile :is(img,.ad-logo) { width:38px; height:38px; }
+}
+
+body .tool-home-stage .tool-home-main { display:grid; min-width:0; gap:18px; }
+body .tool-home-stage .sponsor-board { grid-row:auto; align-self:start; }
+@media (min-width:1050px) {
+  body .tool-home-stage:has(.sponsor-board) { grid-template-columns:minmax(0,1.65fr) minmax(312px,1fr); align-items:start; }
+  body .tool-home-stage .sponsor-board .board-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:640px) {
+  body .tool-home-stage .tool-home-secondary { display:none; }
+}
+
+@media (min-width:1050px) {
+  body .tool-home-stage .tool-home-main .quick-grid {
+    grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));
+  }
+  body .tool-home-stage .tool-home-main .category-grid {
+    grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));
+  }
+  body .tool-home-stage .tool-home-main :is(.quick-item,.category-card) b {
+    word-break:normal; overflow-wrap:break-word;
+  }
+}
+
+/* Keep the file picker compact on phones without changing file detection. */
+@media (max-width:640px) {
+  body .tool-home-stage { gap:12px; }
+  body .tool-home-stage .launchpad { min-height:0; border-radius:20px; }
+  body .tool-home-stage .launchpad::before { display:none; }
+  body .tool-home-stage .launchpad > :not(.launch-copy):not(.drop-filled):not(input):not([role="alert"]) { display:none; }
+  body .tool-home-stage .launchpad .launch-copy { width:100%; max-width:none; padding:17px; text-align:left; }
+  body .tool-home-stage .launchpad .launch-label { display:none; }
+  body .tool-home-stage .launchpad h1 { font-size:clamp(22px, 6vw, 30px); line-height:1.12; margin:0; }
+  body .tool-home-stage .launchpad .launch-copy p { font-size:14px; line-height:1.45; margin:8px 0 12px; }
+  body .tool-home-stage .launchpad .hero-actions { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin:0; }
+  body .tool-home-stage .launchpad .hero-actions .button { min-height:48px; font-size:14px; }
+  body .tool-home-stage .launchpad .launch-copy small { justify-content:flex-start; margin-top:11px; font-size:12px; }
+}
