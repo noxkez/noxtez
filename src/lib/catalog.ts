@@ -29,7 +29,7 @@ const field = (key: string, label: string, value: string): InputField => ({ key,
 export type Format = "PDF" | "PNG" | "JPEG" | "WebP" | "CSV" | "JSON" | "TEXT";
 export type Definition = {
   id: string; title: string; category: CategoryId; description: string; keywords: string;
-  guide: string; studio?:"subtitle-studio"|"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
+  guide: string; studio?:"csv-schema"|"subtitle-studio"|"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
   fields?: InputField[]; icon?: string; sample?: string; multiple?: boolean; maxFiles?: number;
 };
 const definitions: Definition[] = [
@@ -71,6 +71,7 @@ const definitions: Definition[] = [
   { id: "unit-convert", title: "Length Converter", category: "units", icon: "grid", description: "Convert between metric and imperial length units.", keywords: "unit convert length meter kilometer miles feet inches measurement", guide: "Enter a value and choose source and destination units.", fields: [number("value","Value","1"), choice("from","From",["Kilometers","Meters","Centimeters","Miles","Feet","Inches"]), choice("to","To",["Miles","Kilometers","Meters","Centimeters","Feet","Inches"])] },
   { id: "csv-reconciliation", title: "CSV Reconciliation", category: "data", description: "Compare two CSVs by a key column to find missing, duplicate, and blank IDs.", keywords: "reconcile compare match spreadsheet join missing duplicates audit two csv files", guide: "Open the left and right CSVs, choose a key column in each, then compare and download the complete report. Both files stay in your browser.", studio: "csv-reconciliation", formats: ["CSV"], output: "CSV report" },
   { id: "subtitle-studio", title: "Subtitle Studio", category: "media", description: "Convert SRT and WebVTT captions, shift their timing, and check for overlapping cues.", keywords: "subtitle caption convert srt vtt webvtt subrip offset timing video accessibility", guide: "Open a UTF-8 SRT or WebVTT file or paste subtitles. Choose an output format and optionally shift the timing in whole milliseconds. Conversion runs in your browser.", studio: "subtitle-studio", output: "SRT / WebVTT" },
+  { id: "csv-schema", title: "CSV Schema Validator", category: "data", description: "Check CSV columns against rules for data types, required values, and uniqueness.", keywords: "csv schema validate spreadsheet import compliance required unique types check date number boolean records quality", guide: "Open a UTF-8, comma-delimited CSV with a header row or paste its contents. Choose data types, required values, and unique values per column, then inspect and export the issue report. Processing runs in your browser.", studio: "csv-schema", output: "CSV issue report" },
   ...studioTools,...documents,...daily,...calculatorTools,...operationTools,
 ];
 

@@ -9,7 +9,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Design & Colors | 6 |
 | Audio & Video | 8 |
 | Developer & Code | 47 |
-| Data & Spreadsheets | 59 |
+| Data & Spreadsheets | 60 |
 | Text & Writing | 29 |
 | Security & Privacy | 5 |
 | Business & Finance | 49 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1002** |
+| **Total** | **1003** |
 
 ## PDF & Documents
 
@@ -95,12 +95,12 @@ This file lists each registered tool once. The public directory filters entries 
 
 | Tool | Route |
 | --- | --- |
-| Subtitle Studio | `/tools/subtitle-studio` |
 | Audio Fade Editor | `/tools/audio-fade` |
 | Change Audio Speed | `/tools/audio-speed` |
 | Normalize Audio | `/tools/audio-normalize` |
 | Reverse Audio | `/tools/audio-reverse` |
 | Stereo to Mono | `/tools/audio-mono` |
+| Subtitle Studio | `/tools/subtitle-studio` |
 | Trim Audio | `/tools/audio-trim` |
 | Video Frame Capture | `/tools/video-frame` |
 
@@ -173,6 +173,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Conditional Sum | `/tools/sheet-sumif` |
 | Conditional Value Selector | `/tools/sheet-if` |
 | CSV Reconciliation | `/tools/csv-reconciliation` |
+| CSV Schema Validator | `/tools/csv-schema` |
 | CSV Studio | `/tools/csv-studio` |
 | CSV Summary | `/tools/csv-summary` |
 | CSV to JSON | `/tools/csv-to-json` |
