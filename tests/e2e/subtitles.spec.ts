@@ -6,6 +6,7 @@ test("Subtitle Studio imports and downloads a shifted subtitle file on mobile",a
   await page.goto("/tools/subtitle-studio");
   await expect(page.getByRole("heading",{name:"Subtitle Studio",exact:true})).toBeVisible();
   const file = page.getByLabel("Subtitle file (.srt or .vtt)",{exact:true});
+  await expect(file).toBeEnabled();
   await file.setInputFiles({name:"captions.srt",mimeType:"application/x-subrip",buffer:Buffer.from("1\n00:00:01,250 --> 00:00:04,000\nこんにちは\n")});
   await expect(page.getByLabel("Subtitle text",{exact:true})).toHaveValue(/こんにちは/);
   const offset = page.getByLabel("Timing offset (milliseconds)",{exact:true});

@@ -1,5 +1,5 @@
 "use client";
-import {useRef, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {convertSubtitles, type SubtitleFormat} from "@/engine/subtitles";
 
 export default function SubtitleStudio() {
@@ -10,6 +10,8 @@ export default function SubtitleStudio() {
   const [error, setError] = useState("");
   const [filename, setFilename] = useState("subtitles");
   const revision = useRef(0);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(true); }, []);
 
   function clearResult() {
     setResult(undefined); setError("");
@@ -53,27 +55,27 @@ export default function SubtitleStudio() {
   }}>
     <p>Open a UTF-8 subtitle file or paste its contents. Conversion runs in this tab.</p>
     <label className="field">Subtitle file (.srt or .vtt)
-      <input type="file" accept=".srt,.vtt,application/x-subrip,text/vtt" onChange={event => {
+      <input type="file" disabled={!ready} accept=".srt,.vtt,application/x-subrip,text/vtt" onChange={event => {
         void importFile(event.currentTarget.files?.[0]); event.currentTarget.value = "";
       }}/>
     </label>
     <label className="field">Subtitle text
-      <textarea rows={9} maxLength={1000000} value={source} onChange={event => {
+      <textarea rows={9} disabled={!ready} maxLength={1000000} value={source} onChange={event => {
         ++revision.current; setSource(event.target.value); setFilename("subtitles"); clearResult();
       }} spellCheck={false} placeholder="Paste SRT or WebVTT subtitles"/>
     </label>
     <div className="visual-row">
     <label className="field grow">Output format
-      <select value={format} onChange={event => {setFormat(event.target.value as SubtitleFormat);clearResult();}}>
+      <select disabled={!ready} value={format} onChange={event => {setFormat(event.target.value as SubtitleFormat);clearResult();}}>
         <option value="vtt">WebVTT (.vtt)</option><option value="srt">SubRip (.srt)</option>
       </select>
     </label>
     <label className="field grow">Timing offset (milliseconds)
-      <input type="text" value={offset} onChange={event => {setOffset(event.target.value);clearResult();}}/>
+      <input type="text" disabled={!ready} value={offset} onChange={event => {setOffset(event.target.value);clearResult();}}/>
     </label>
     </div>
     <p>Use a negative offset to shift captions earlier. Styling and positioning may not carry across formats.</p>
-    <button className="button button-primary" type="submit">Convert subtitles</button>
+    <button className="button button-primary" type="submit" disabled={!ready}>Convert subtitles</button>
     {error && <p className="form-error" role="alert">{error}</p>}
     {result && <>
       <p role="status">{result.cueCount} {result.cueCount === 1 ? "cue" : "cues"} converted.{result.overlaps ? " " + result.overlaps + " cues overlap an earlier cue." : ""}</p>
