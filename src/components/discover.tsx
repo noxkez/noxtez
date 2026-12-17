@@ -4,13 +4,14 @@ import { DropScene } from "./drop-scene";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, UploadCloud, X } from "lucide-react";
-import { useEffect,useRef, useState } from "react";
+import { useEffect,useMemo,useRef, useState } from "react";
 import { categories, getCategory, searchTools, toolPath, type Format, type Tool } from "@/lib/catalog";
 import { compatibleTools, detectFile, fileSize, MAX_FILE_BYTES, stageFiles } from "@/lib/files";
 import { usePersonal } from "@/lib/personal";
 import { useCatalog } from "./catalog-context";
 import { ToolIcon } from "./icons";
 import { ToolCard } from "./tool-card";
+import directory from "./tool-directory.module.css";
 
 type Dropped = { file: File; format: Format | null };
 export function UniversalDrop() {
@@ -123,19 +124,70 @@ export function PersonalSection({ full = false }: { full?: boolean }) {
   </div>;
 }
 
+const DIRECTORY_PAGE_SIZE = 24;
+
 export function ToolDirectory({ initial = "" }: { initial?: string }) {
   const tools = useCatalog();
   const [category,setCategory] = useState(initial);
   const [filter,setFilter] = useState("");
-  const scoped = category ? tools.filter(tool => tool.category === category) : tools;
-  const results = searchTools(filter,scoped,scoped.length);
-  return <><div className="directory-controls">
-    <label className="inline-search"><Search size={18}/><input value={filter} onChange={event => {setFilter(event.target.value)}} placeholder="Search the catalog" aria-label="Search the catalog"/></label>
-    {!initial && <label className="category-select"><span className="sr-only">Category</span><select value={category} onChange={event => {setCategory(event.target.value)}}><option value="">All categories</option>{categories.filter(item => tools.some(tool => tool.category === item.id)).map(item => <option key={item.id} value={item.id}>{getCategory(item.id)?.name}</option>)}</select></label>}
-    </div><p className="result-count" aria-live="polite">{results.length} {results.length === 1 ? "tool" : "tools"} <HardDrive size={14}/> Browser processing</p>
-    <div className="tool-grid">{results.map(tool => <ToolCard key={tool.id} tool={tool}/>)}</div>
-    {results.length === 0 && <div className="empty-box"><Search size={24}/><p>No matching tools.</p><button className="button button-outline" onClick={() => { setFilter(""); setCategory(initial); }}>Clear filters</button></div>}
-  </>;
+  const [visibleCount,setVisibleCount] = useState(DIRECTORY_PAGE_SIZE);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const focusNext = useRef<number | null>(null);
+  const activeCategory = initial || category;
+  const browsingCategories = !activeCategory && !filter.trim();
+  const groups = useMemo(() => {
+    const seen = new Set<string>();
+    const unique: Tool[] = [];
+    const byCategory = new Map<string,Tool[]>();
+    for (const tool of tools) {
+      if (seen.has(tool.id)) continue;
+      seen.add(tool.id);
+      unique.push(tool);
+      const list = byCategory.get(tool.category);
+      if (list) list.push(tool);
+      else byCategory.set(tool.category,[tool]);
+    }
+    return {unique,byCategory};
+  },[tools]);
+  const scoped = activeCategory ? groups.byCategory.get(activeCategory) ?? [] : groups.unique;
+  const results = useMemo(() => searchTools(filter,scoped,scoped.length),[filter,scoped]);
+  const available = categories.filter(item => groups.byCategory.has(item.id));
+  const categoryName = getCategory(activeCategory)?.name;
+  useEffect(() => {
+    if (focusNext.current === null) return;
+    list.current?.children[focusNext.current]?.querySelector("a")?.focus();
+    focusNext.current = null;
+  },[visibleCount]);
+  function changeFilter(value:string) {
+    setFilter(value);
+    setVisibleCount(DIRECTORY_PAGE_SIZE);
+  }
+  function clearFilters() {
+    changeFilter("");
+    setCategory(initial);
+    input.current?.focus();
+  }
+  return <div className={directory.directory}>
+    <div className={directory.controls}>
+      <label className="inline-search"><Search size={18} aria-hidden="true"/><input ref={input} type="text" inputMode="search" value={filter} onChange={event => changeFilter(event.target.value)} placeholder="Try “merge PDF” or “time zone”" aria-label="Search the catalog"/></label>
+      {!initial && <label className="category-select"><span className="sr-only">Category</span><select value={category} onChange={event => {setCategory(event.target.value);setVisibleCount(DIRECTORY_PAGE_SIZE);}}><option value="">All categories</option>{available.map(item => <option key={item.id} value={item.id}>{item.name} ({groups.byCategory.get(item.id)!.length})</option>)}</select></label>}
+    </div>
+    {browsingCategories && available.length > 0 && <section aria-labelledby="directory-categories">
+      <div className={directory.sectionHeading}><h2 id="directory-categories">Browse by category</h2><p>{available.length} categories</p></div>
+      <ul className={directory.categories}>{available.map(item => {
+        const count = groups.byCategory.get(item.id)!.length;
+        return <li key={item.id}><Link prefetch={false} href={"/categories/"+item.id} className={directory.category}><span className={"tool-icon tone-"+item.color}><ToolIcon name={item.icon} size={17}/></span><span><b>{item.name}</b><small>{count} {count === 1 ? "tool" : "tools"}</small></span></Link></li>;
+      })}</ul>
+    </section>}
+    <section aria-labelledby="directory-results">
+      <div className={directory.sectionHeading}><h2 id="directory-results">{filter.trim() ? "Search results" : categoryName ?? "Tool catalog"}</h2>{!initial && activeCategory && <button className="button button-outline action-small" type="button" onClick={() => {setCategory("");setVisibleCount(DIRECTORY_PAGE_SIZE);}}>All categories</button>}</div>
+      <p className="result-count" aria-live="polite">{results.length === 0 ? "0 tools" : results.length > visibleCount ? Math.min(visibleCount,results.length)+" of "+results.length+" tools" : results.length+(results.length === 1 ? " tool" : " tools")}<span className={directory.processing}><HardDrive size={14} aria-hidden="true"/> Browser processing</span></p>
+      {results.length > 0 ? <><ul ref={list} className={directory.results} id="directory-tool-list">{results.slice(0,visibleCount).map(tool => <li key={tool.id}><ToolCard tool={tool}/></li>)}</ul>
+      {results.length > DIRECTORY_PAGE_SIZE && <div className={directory.more}><button type="button" className="button button-outline" aria-controls="directory-tool-list" aria-disabled={visibleCount >= results.length} onClick={() => {if (visibleCount < results.length) { focusNext.current = visibleCount; setVisibleCount(Math.min(visibleCount+DIRECTORY_PAGE_SIZE,results.length)); }}}>{visibleCount >= results.length ? "All tools shown" : "Show "+Math.min(DIRECTORY_PAGE_SIZE,results.length-visibleCount)+" more tools"}</button></div>}</>
+      : <div className="empty-box"><Search size={24} aria-hidden="true"/><p>{filter.trim() ? "No tools match your search." : "No tools available."}</p>{(filter || (!initial && category)) && <><p className="muted">Try a shorter search or clear the filters.</p><button className="button button-outline" onClick={clearFilters}>Clear filters</button></>}</div>}
+    </section>
+  </div>;
 }
 
 export function CategoryGrid() {
