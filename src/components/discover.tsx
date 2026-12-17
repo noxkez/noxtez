@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, UploadCloud, X } from "lucide-react";
 import { useEffect,useMemo,useRef, useState } from "react";
 import { categories, getCategory, searchTools, toolPath, type Format, type Tool } from "@/lib/catalog";
-import { compatibleTools, detectFile, fileSize, MAX_FILE_BYTES, stageFiles } from "@/lib/files";
+import { compatibleTools, detectFile, fileSize, MAX_BATCH_BYTES, MAX_FILE_BYTES, stageFiles } from "@/lib/files";
 import { usePersonal } from "@/lib/personal";
 import { useCatalog } from "./catalog-context";
 import { ToolIcon } from "./icons";
@@ -24,10 +24,11 @@ export function UniversalDrop() {
   const [showAllMatches,setShowAllMatches] = useState(false);
   const [issue,setIssue] = useState("");
   const compatible = items.filter(item => item.format);
+  const batchBytes = items.reduce((sum,item)=> sum+item.file.size,0);
   let matches = items.length === 1 && compatible.length === 1
     ? compatibleTools(tools,compatible[0].format!,compatible[0].file.size)
     : tools.filter(tool => tool.multiple && compatible.length === items.length && compatible.length >= 2 && compatible.length <= (tool.maxFiles ?? 1)
-      && compatible.reduce((sum,item) => sum + item.file.size,0) <= 70_000_000 && compatible.every(item => tool.formats?.includes(item.format!) && item.file.size <= tool.maxBytes));
+      && batchBytes <= (tool.maxInputBatchBytes ?? MAX_BATCH_BYTES) && compatible.every(item => tool.formats?.includes(item.format!) && item.file.size <= tool.maxBytes));
   if(items.length===1){
     const f=items[0].file;
     if(f.size>0&&f.size<=MAX_FILE_BYTES){
@@ -36,13 +37,13 @@ export function UniversalDrop() {
     }
   }
   const zip=tools.find(t=>t.id==="zip-create");
-  if(zip&&items.length&&items.every(({file})=>file.size>0&&file.size<=zip.maxBytes)&&items.reduce((n,i)=>n+i.file.size,0)<=70_000_000)matches.push(zip);
+  if(zip&&items.length&&items.every(({file})=>file.size>0&&file.size<=zip.maxBytes)&&batchBytes<=MAX_BATCH_BYTES)matches.push(zip);
   const candidates = items.map(item => item.format);
   const isImage = candidates.length > 0 && candidates.every(format => format === "PNG" || format === "JPEG" || format === "WebP");
   const isPdf = candidates.length > 0 && candidates.every(format => format === "PDF");
   const isCsv = candidates.length > 0 && candidates.every(format => format === "CSV");
   const preferred = isPdf ? (items.length > 1 ? ["pdf-merge"] : ["pdf-editor","pdf-reader","pdf-info","pdf-compress","pdf-split"])
-    : isCsv ? ["csv-studio","csv-to-json","csv-dedupe","chart-studio","csv-summary"]
+    : isCsv ? (items.length > 1 ? ["csv-append"] : ["csv-studio","csv-to-json","csv-dedupe","csv-reshape","csv-split","csv-summary"])
     : isImage ? ["photo-editor","image-convert","image-compress","image-resize","image-crop","strip-metadata"] : [];
   const rank = (id:string) => preferred.includes(id) ? preferred.indexOf(id) : preferred.length;
   matches = Array.from(new Map(matches.filter(tool => tool.id !== "csv-reconciliation" && !(items.length === 1 && tool.id === "pdf-merge")).map(tool => [tool.id,tool])).values())

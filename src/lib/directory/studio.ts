@@ -86,6 +86,8 @@ const entries:[CategoryId,Studio,string,string,string,string][]=[
   ["general","organize","desk-calculator","Desk Calculator","Use a keypad for everyday arithmetic with a running result.","Number"],
   ["general","files","zip-create","ZIP Creator","Pack multiple files, preserving duplicate names with individual suffixes.","ZIP"],
   ["general","files","zip-extract","ZIP Extractor","Browse a ZIP and save individual files without uploading the archive.","Files"],
+  ["data","files","csv-split","Split CSV","Split a CSV by row count or column value, with a header in each downloaded part.","CSV / ZIP"],
+  ["data","files","csv-append","Append CSV Files","Combine multiple CSVs vertically, aligning headers by name instead of by column order.","CSV"],
   ["data","files","csv-studio","CSV Studio","Edit cells, search, sort and export a spreadsheet in your browser.","CSV"],
   ["data","files","chart-studio","Chart Maker","Turn two columns of CSV into a bar or line chart and save the result.","PNG"],
   ["pdf","files","text-to-pdf","Text to PDF","Lay out a plain text document across printable PDF pages.","PDF"],
@@ -112,7 +114,11 @@ const hints:Record<Studio,string>={
 };
 export const studioTools:Definition[]=entries.map(([category,studio,id,title,description,output])=>{
   const formats:Definition["formats"]=studio==="photo"?["PNG","JPEG","WebP"]:(studio==="pdf"||studio==="advanced")?["PDF"]:id.startsWith("csv-")||id==="chart-studio"?["CSV"]:id==="text-to-pdf"?["TEXT"]:undefined;
-  return {id,studio,title,category,description,formats,output,keywords:(id+" "+title+" "+description).toLowerCase(),
+  const batchCsv=id==="csv-split"||id==="csv-append";
+  const append=id==="csv-append";
+  const aliases=id==="csv-split"?" split chunk partition batch group divide separate":append?" append stack concatenate combine merge union bulk":"";
+  return {id,studio,title,category,description,formats,output,keywords:(id+" "+title+" "+description+aliases).toLowerCase(),
     input:formats||studio==="media"||id.startsWith("zip-")?"file":undefined,
-    guide:description+" "+hints[studio],multiple:id==="zip-create",maxFiles:id==="zip-create"?40:1};
+    guide:description+" "+(batchCsv?(append?"Select 2–12 UTF-8 files, choose how to handle different headers, then download the result. The total input limit is 8 MB.":"Select a UTF-8 CSV, choose rows per file or a grouping column, then download parts individually or as a ZIP.")+" Your files stay in this tab.":hints[studio]),
+    maxInputBytes:batchCsv?4_000_000:undefined,maxInputBatchBytes:append?8_000_000:undefined,multiple:append||id==="zip-create",maxFiles:append?12:id==="zip-create"?40:1};
 });

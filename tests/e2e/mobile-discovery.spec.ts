@@ -104,3 +104,18 @@ test("phone stacks ads while wide homepage keeps tools left and two sponsor colu
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
 });
+
+
+test("mobile suggests Append CSV Files and stages both CSVs in order",async({page})=>{
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
+  await page.getByLabel("Choose files",{exact:true}).setInputFiles([
+    {name:"north.csv",mimeType:"text/csv",buffer:Buffer.from("ID,Region\n01,北")},
+    {name:"south.csv",mimeType:"text/csv",buffer:Buffer.from("Region,ID\n南,02")}
+  ]);
+  await expect(page.locator(".drop-matches button").first()).toHaveText("Append CSV Files");
+  await page.getByRole("button",{name:"Append CSV Files",exact:true}).click();
+  await expect(page).toHaveURL(/\/tools\/csv-append$/);
+  await page.getByRole("button",{name:"Append CSV files",exact:true}).click();
+  await expect(page.getByText("2 data rows in 1 file.")).toBeVisible();
+});

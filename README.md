@@ -1,6 +1,6 @@
 # Noxtez
 
-A Next.js and TypeScript workspace with [1,000 registered tools](TOOL_INVENTORY.md) in 17 categories, public community rooms, sponsor placements, an owner dashboard, and Tez tool guidance.
+A Next.js and TypeScript workspace with [registered tools](TOOL_INVENTORY.md) in 17 categories, public community rooms, sponsor placements, an owner dashboard, and Tez tool guidance.
 
 ## Run locally
 
@@ -12,7 +12,19 @@ Use Node.js 22.18 or newer and pnpm 11.
 
 Public tools and Tez catalog guidance also work with the database disabled. The community uses public rooms and browser-bound guest sessions. The owner URL is **/owner** once the database and both owner credentials are configured. General AI uses a separately configured provider.
 
+### Open a private preview on Android over Wi-Fi
+
+Use a fresh local checkout on your Windows computer with your phone on the **same trusted Wi-Fi**. In PowerShell, run `ipconfig` and find the Wi-Fi adapter's IPv4 address. Use that address in place of `192.168.1.23` below.
+
+1. Follow the local install steps above. In the preview checkout's `.env.local`, set `SITE_URL=http://192.168.1.23:3000` and keep `NOXTEZ_LOCAL_DB=1`. Leave production database credentials, owner credentials and AI keys blank.
+2. Run `pnpm dev --hostname 0.0.0.0` in the checkout. If Windows Firewall asks, allow Node.js only on private networks. Leave the terminal and computer running.
+3. On Android, open `http://192.168.1.23:3000` in Chrome. Use the same IP and port as `SITE_URL`. In this HTTP preview, file selection and manual paste work without secure-context permissions; clipboard buttons and other HTTPS-only features may not.
+
+Do not use guest or public Wi-Fi or forward the port on your router. If Android cannot connect, check the Wi-Fi address, firewall and whether the router isolates devices. Stop the server with Ctrl+C when done.
+
 ## Everyday workflows
+
+- Open **CSV tools by task** from **Data & Spreadsheets** to find the right browser-only tool for editing, validating, reshaping, splitting, combining, or converting CSV files.
 
 - Use the homepage to paste an image, text, JSON or a HEX value, or select multiple files. A shortcut opens the appropriate tool with the input already loaded.
 - Use the tabs under Quick actions to switch between photos, design, documents, personal utilities, work, games, life, media and code.
