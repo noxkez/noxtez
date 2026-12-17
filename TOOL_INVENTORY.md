@@ -9,7 +9,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Design & Colors | 6 |
 | Audio & Video | 8 |
 | Developer & Code | 47 |
-| Data & Spreadsheets | 59 |
+| Data & Spreadsheets | 60 |
 | Text & Writing | 29 |
 | Security & Privacy | 5 |
 | Business & Finance | 49 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1002** |
+| **Total** | **1003** |
 
 ## PDF & Documents
 
@@ -172,6 +172,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Conditional Minimum | `/tools/sheet-minifs` |
 | Conditional Sum | `/tools/sheet-sumif` |
 | Conditional Value Selector | `/tools/sheet-if` |
+| CSV Pivot & Unpivot | `/tools/csv-reshape` |
 | CSV Reconciliation | `/tools/csv-reconciliation` |
 | CSV Studio | `/tools/csv-studio` |
 | CSV Summary | `/tools/csv-summary` |
