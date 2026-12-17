@@ -22,7 +22,7 @@ export function UniversalDrop() {
   const [busy,setBusy] = useState(false);
   const [issue,setIssue] = useState("");
   const compatible = items.filter(item => item.format);
-  const matches = items.length === 1 && compatible.length === 1
+  let matches = items.length === 1 && compatible.length === 1
     ? compatibleTools(tools,compatible[0].format!,compatible[0].file.size)
     : tools.filter(tool => tool.multiple && compatible.length === items.length && compatible.length >= 2 && compatible.length <= (tool.maxFiles ?? 1)
       && compatible.reduce((sum,item) => sum + item.file.size,0) <= 70_000_000 && compatible.every(item => tool.formats?.includes(item.format!) && item.file.size <= tool.maxBytes));
@@ -35,6 +35,16 @@ export function UniversalDrop() {
   }
   const zip=tools.find(t=>t.id==="zip-create");
   if(zip&&items.length&&items.every(({file})=>file.size>0&&file.size<=zip.maxBytes)&&items.reduce((n,i)=>n+i.file.size,0)<=70_000_000)matches.push(zip);
+  const candidates = items.map(item => item.format);
+  const isImage = candidates.length > 0 && candidates.every(format => format === "PNG" || format === "JPEG" || format === "WebP");
+  const isPdf = candidates.length > 0 && candidates.every(format => format === "PDF");
+  const isCsv = candidates.length > 0 && candidates.every(format => format === "CSV");
+  const preferred = isPdf ? (items.length > 1 ? ["pdf-merge"] : ["pdf-editor","pdf-reader","pdf-info","pdf-compress","pdf-split"])
+    : isCsv ? ["csv-studio","csv-to-json","csv-dedupe","chart-studio","csv-summary"]
+    : isImage ? ["photo-editor","image-convert","image-compress","image-resize","image-crop","strip-metadata"] : [];
+  const rank = (id:string) => preferred.includes(id) ? preferred.indexOf(id) : preferred.length;
+  matches = Array.from(new Map(matches.filter(tool => tool.id !== "csv-reconciliation" && !(items.length === 1 && tool.id === "pdf-merge")).map(tool => [tool.id,tool])).values())
+    .sort((a,b) => rank(a.id) - rank(b.id));
   function handleText(text:string){
     if(!text.trim())return setIssue("The clipboard contains no text or files.");
     let ext="txt";
@@ -80,15 +90,15 @@ export function UniversalDrop() {
   }
   return <section className={"launchpad " + (drag ? "is-dragging" : "")} onDragOver={event => { event.preventDefault(); setDrag(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDrag(false); }} onDrop={event => { event.preventDefault(); setDrag(false); void add(event.dataTransfer.files); }} aria-labelledby="file-drop-title">
     <input ref={fileInput} type="file" multiple hidden aria-label="Choose files" onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ""; }}/>
-    {items.length === 0 ? <><div className="launch-copy"><span className="launch-label"><span/>{tools.length} tools</span>
-      <h1 id="file-drop-title">Your everyday <span>digital toolkit.</span></h1>
+    {items.length === 0 ? <><div className="launch-copy"><div className="mobile-file-mark" aria-hidden="true"><FileUp size={24}/></div><span className="launch-label"><span/>{tools.length} tools</span>
+      <h1 id="file-drop-title"><span className="desktop-drop-title">Your everyday <em>digital toolkit.</em></span><span className="mobile-drop-title">Find the right tool for your file</span></h1>
       <p>Drop a file or paste something here to find the right tool.</p>
       <div className="hero-actions"><button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={busy}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
       <button className="button button-outline" type="button" disabled={busy} onClick={()=>void paste()}><Clipboard size={16}/>Paste</button></div>
       <small><ShieldCheck size={15}/> Your files stay on this device</small>
-    </div><DropScene/></> : <div className="drop-filled"><div className="split-line"><h2 id="file-drop-title">Your files</h2><button className="icon-button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19}/></button></div><ul className="file-list">{items.map(({file,format},index) => <li key={file.name + index}><span><b>{file.name}</b><small>{file.size > MAX_FILE_BYTES ? "Over 25 MB" : !file.size ? "Empty file" : format ? format + " · " + fileSize(file.size) : "File"}</small></span><button className="icon-button" aria-label={"Remove " + file.name} onClick={() => setItems(items.filter((_,i) => index !== i))}><X size={16}/></button></li>)}</ul>
-      <div className="processor-actions"><button className="button button-outline action-small" type="button" onClick={()=>{setItems([]);setIssue("");}}>Clear tray</button><button className="button button-outline action-small" type="button" onClick={()=>void paste()}>Paste more</button></div>
-      {matches.length > 0 ? <div className="drop-matches">{matches.map(tool => <button className={"button match-action tone-"+getCategory(tool.category)!.color} key={tool.id} onClick={() => { stageFiles(tool.id,items.map(item => item.file)); router.push(toolPath(tool.id)); }}><ToolIcon name={tool.icon??getCategory(tool.category)!.icon} size={19}/>{tool.title}</button>)}</div> : <p className="muted small">Choose a supported file or a compatible batch.</p>}
+    </div><DropScene/></> : <div className="drop-filled"><div className="split-line"><h2 id="file-drop-title">Your files</h2><button className="icon-button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19}/></button></div><ul className="file-list">{items.map(({file,format},index) => <li key={file.name + index}><span><b>{file.name}</b><small>{file.size > MAX_FILE_BYTES ? "Over 25 MB" : !file.size ? "Empty file" : format ? format + " · " + fileSize(file.size) : "Unrecognized format · " + fileSize(file.size)}</small></span><button className="icon-button" aria-label={"Remove " + file.name} onClick={() => setItems(items.filter((_,i) => index !== i))}><X size={16}/></button></li>)}</ul>
+      <div className="processor-actions"><button className="button button-outline action-small" type="button" disabled={busy} onClick={()=>{setItems([]);setIssue("");}}>Clear tray</button><button className="button button-outline action-small" type="button" disabled={busy} onClick={()=>void paste()}>Paste more</button></div>
+      {matches.length > 0 ? <><h3 className="drop-recommendation-title">Suggested tools <span>· {matches.length}</span></h3><div className="drop-matches">{matches.map(tool => <button className={"button match-action tone-"+getCategory(tool.category)!.color} key={tool.id} onClick={() => { stageFiles(tool.id,items.map(item => item.file)); router.push(toolPath(tool.id)); }}><ToolIcon name={tool.icon??getCategory(tool.category)!.icon} size={19}/>{tool.title}</button>)}</div></> : <p className="muted small">No compatible tools for this selection. Try one PDF, image, or CSV.</p>}
     </div>}
     {issue && <p role="alert" className="small danger">{issue}</p>}
 
