@@ -6,8 +6,8 @@ import { publicCatalog } from "@/server/settings";
 import styles from "./csv.module.css";
 
 const groups = [
-  { title:"Edit & clean", description:"Open a table, edit values or remove repeated rows.", ids:["csv-studio","csv-dedupe"] },
-  { title:"Inspect & compare", description:"Check the shape of a CSV, reconcile two files or make a chart.", ids:["csv-summary","csv-reconciliation","chart-studio"] },
+  { title:"Edit & clean", description:"Edit a table, remove repeated rows, pivot data, or split and append files.", ids:["csv-studio","csv-dedupe","csv-reshape","csv-split","csv-append"] },
+  { title:"Inspect & compare", description:"Summarize a file, check columns and types, reconcile two files, or chart the results.", ids:["csv-summary","csv-schema","csv-reconciliation","chart-studio"] },
   { title:"Convert & share", description:"Move table data between CSV, JSON and PDF.", ids:["csv-to-json","json-to-csv","csv-pdf"] },
 ] as const;
 
