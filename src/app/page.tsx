@@ -9,11 +9,12 @@ import { publicCatalog, featuredTools } from "@/server/settings";
 export default async function Home() {
   const [tools,featured] = await Promise.all([publicCatalog(),featuredTools()]);
   return <>
-    <div className="home-stage">
+    <div className="home-stage tool-home-stage">
       <UniversalDrop/>
       <SponsorBoard/>
       <QuickTools featured={featured.map(t=>t.id)}/>
     </div>
+    <div className="tool-home-secondary">
     <RecentPanel/>
     <section className="home-section" aria-labelledby="categories-title">
       <div className="section-head"><h2 id="categories-title">Browse by category</h2></div>
@@ -23,5 +24,6 @@ export default async function Home() {
       {tools.some(tool => tool.id === "csv-dedupe") && tools.some(tool => tool.id === "csv-to-json") && <Link href="/workflows/csv-cleanup" className="info-card"><span className="tool-icon tone-green"><Workflow size={22}/></span><h2>Clean CSV to JSON</h2><p>Remove duplicate rows and convert a spreadsheet into JSON in one run.</p></Link>}
       <Link href="/community" className="info-card"><span className="tool-icon tone-blue"><MessagesSquare size={22}/></span><h2>Community rooms</h2><p>Share a workflow, ask a question or request a new tool.</p></Link>
     </section>
+    </div>
   </>;
 }
