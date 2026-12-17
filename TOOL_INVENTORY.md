@@ -7,7 +7,7 @@ This file lists each registered tool once. The public directory filters entries 
 | PDF & Documents | 27 |
 | Images & Design | 20 |
 | Design & Colors | 6 |
-| Audio & Video | 7 |
+| Audio & Video | 8 |
 | Developer & Code | 47 |
 | Data & Spreadsheets | 59 |
 | Text & Writing | 29 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1001** |
+| **Total** | **1002** |
 
 ## PDF & Documents
 
@@ -95,6 +95,7 @@ This file lists each registered tool once. The public directory filters entries 
 
 | Tool | Route |
 | --- | --- |
+| Subtitle Studio | `/tools/subtitle-studio` |
 | Audio Fade Editor | `/tools/audio-fade` |
 | Change Audio Speed | `/tools/audio-speed` |
 | Normalize Audio | `/tools/audio-normalize` |
