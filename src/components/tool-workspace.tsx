@@ -22,6 +22,7 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
   const [status,setStatus] = useState("");
   const [busy,setBusy] = useState(false);
   const active = useRef<{ worker:Worker; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const generation = useRef(0);
   const queueFiles = useRef<File[]>([]);
@@ -39,10 +40,7 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
 
   useEffect(() => {
     const staged = takeFiles(tool.id);
-    if (staged.length) {
-      if (tool.input === "text") addFiles(staged);
-      else { queueFiles.current = staged; setFiles(staged); }
-    }
+    if (staged.length) addFiles(staged);
     return cleanup;
   },[tool.id]);
 
@@ -106,7 +104,7 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
     anchor.href = url; anchor.download = name; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url),60_000);
   }
-  return <div className="processor">
+  return <div className="processor common-tool-workspace">
     <section className="panel processor-input" aria-labelledby="input-heading">
       <div className="panel-header"><h2 id="input-heading">Input</h2>{!tool.input && tool.fields?.length && <button className="button button-outline action-small" type="button" disabled={locked} onClick={()=>{setValues(Object.fromEntries(tool.fields!.map(f=>[f.key,f.default])));resetOutput();}}>Reset examples</button>}{tool.input === "text" && tool.sample && <button className="button button-outline action-small" type="button" disabled={locked} onClick={() => { generation.current++; resetOutput(); setText(tool.sample!); }}>Use sample</button>}</div>
       <form className="processor-form" onSubmit={event => { event.preventDefault(); start(); }}>
@@ -114,7 +112,7 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
         {tool.input === "text" && <label className="field"><span>Source text</span><textarea rows={5} value={text} aria-label="Source text" placeholder="Paste or type your input…" maxLength={tool.maxBytes} disabled={locked} onChange={event => { generation.current++; setText(event.target.value); resetOutput(); }}/></label>}
         {tool.input === "text" && tool.formats && <button className="button button-outline action-small" type="button" disabled={locked} onClick={() => fileInput.current?.click()}><FileUp size={16}/> Open a local file</button>}
         {tool.input === "file" && <div className="tool-drop" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void addFiles(event.dataTransfer.files); }}>
-          <FileUp size={25}/><button type="button" className="button button-outline" disabled={locked} onClick={() => fileInput.current?.click()}>{reading ? "Checking files…" : tool.multiple && files.length ? "Add more files" : tool.multiple ? "Choose files" : "Choose a file"}</button>
+          <FileUp size={25}/><button type="button" className="button button-primary" disabled={locked} onClick={() => fileInput.current?.click()}>{reading ? "Checking files…" : tool.multiple && files.length ? "Add more files" : tool.multiple ? "Choose files" : "Choose a file"}</button>
           <small>{tool.formats?.join(", ") ?? "Any format"} · Up to {fileSize(tool.maxBytes)} each</small>
           {tool.multiple && <small role="status">{files.length} of {tool.maxFiles} selected · 70 MB total limit</small>}
         </div>}
@@ -127,11 +125,11 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
           {field.choices ? <select disabled={locked} value={values[field.key]} onChange={event => { setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}>{field.choices.map(choice => <option key={choice}>{choice}</option>)}</select> : field.type==="json" ? <textarea rows={3} maxLength={3000} value={values[field.key]} disabled={locked} onChange={event => { setValues({...values,[field.key]:event.target.value}); resetOutput(); }}/> : <input maxLength={3000} step="any" type={field.type} value={values[field.key]} disabled={locked} onChange={event => { setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}/>}
         </label>)}</div>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        <div className="processor-actions"><button className="button button-primary" type="submit" disabled={locked}><Play size={16}/>{busy ? "Processing…" : "Run tool"}</button>{busy && <button className="button button-outline" type="button" onClick={() => { cleanup(); setBusy(false); setStatus("Processing stopped."); }}>Stop</button>}</div>
+        <div className="processor-actions"><button className="button button-primary" type="submit" disabled={locked}><Play size={16}/>{busy ? "Processing…" : "Run tool"}</button>{busy && <button className="button button-outline" type="button" onClick={() => { cleanup(); setBusy(false); setStatus("Processing stopped."); }}>Stop</button>}{output && <button className="button button-outline result-jump" type="button" onClick={() => resultHeading.current?.focus()}>Go to result</button>}</div>
       </form>
     </section>
     <section className="panel processor-output" aria-labelledby="output-heading">
-      <div className="panel-header"><h2 id="output-heading">Result</h2>{outputText !== undefined && <button className="button button-outline action-small" onClick={() => void copy()}><Clipboard size={16}/> Copy</button>}</div>
+      <div className="panel-header"><h2 id="output-heading" ref={resultHeading} tabIndex={-1}>Result</h2>{outputText !== undefined && <button className="button button-outline action-small" onClick={() => void copy()}><Clipboard size={16}/> Copy</button>}</div>
       <div className="output-body" aria-busy={busy}>
         {!output && <div className="output-empty"><span className="tool-icon tone-violet"><Download size={20}/></span><p>{busy ? "Processing locally…" : "Your result will appear here."}</p></div>}
         {output?.rows && <div className="result-table"><table><thead><tr>{Object.keys(output.rows[0] ?? {}).map(key => <th key={key} scope="col">{key}</th>)}</tr></thead><tbody>{output.rows.map((row,index) => <tr key={index}>{Object.values(row).map((value,column) => <td key={column}>{value}</td>)}</tr>)}</tbody></table></div>}
