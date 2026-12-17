@@ -49,32 +49,33 @@ test("single PDF shows six ranked actions and keyboard expansion preserves acces
   await expect(visible).toHaveCount(6);
 });
 
-test("phone homepage keeps file discovery and a full-width vertical sponsor stack only",async({page})=>{
-  await page.goto("/");
-  await expect(page.getByRole("heading",{name:"Find the right tool for your file"})).toBeVisible();
-  await expect(page.getByRole("link",{name:"Browse all tools",exact:true})).toBeVisible();
-  await expect(page.getByRole("button",{name:/Search \d+ tools by name or task/})).toBeVisible();
-  await expect(page.getByRole("region",{name:"Quick actions"})).toBeHidden();
-  await expect(page.getByRole("region",{name:"Browse by category"})).toBeHidden();
-  await expect(page.getByRole("region",{name:"Workflows and community"})).toBeHidden();
-  const board=page.getByRole("complementary",{name:"Sponsored placements"});
-  await expect(board).toBeVisible();
-  const geometry=await board.locator(".board-grid").evaluate(grid=>{
-    const container=grid.getBoundingClientRect();
-    return Array.from(grid.querySelectorAll(".ad-tile"), card=>{
-      const rect=card.getBoundingClientRect();
-      return {left:rect.left-container.left,width:rect.width,gridWidth:container.width,top:rect.top,bottom:rect.bottom};
+
+test("homepage keeps file discovery and a full-width vertical sponsor stack on phones and desktops",async({page})=>{
+  for(const width of [390,1280]){
+    await page.setViewportSize({width,height:900});
+    await page.goto("/");
+    await expect(page.locator(".launchpad h1")).toBeVisible();
+    await expect(page.getByRole("link",{name:"Browse all tools",exact:true})).toBeVisible();
+    await expect(page.getByRole("button",{name:/Search \d+ tools by name or task/})).toBeVisible();
+    for(const name of ["Quick actions","Browse by category","Workflows and community"])
+      await expect(page.getByRole("region",{name})).toHaveCount(0);
+    const board=page.getByRole("complementary",{name:"Sponsored placements"});
+    await expect(board).toBeVisible();
+    const geometry=await board.locator(".board-grid").evaluate(grid=>{
+      const container=grid.getBoundingClientRect();
+      return Array.from(grid.querySelectorAll(".ad-tile"), card=>{
+        const rect=card.getBoundingClientRect();
+        return {left:rect.left-container.left,width:rect.width,gridWidth:container.width,top:rect.top,bottom:rect.bottom};
+      });
     });
-  });
-  expect(geometry.length).toBeGreaterThan(1);
-  for(const [i,card] of geometry.entries()){
-    expect(Math.abs(card.left)).toBeLessThan(1);
-    expect(Math.abs(card.width-card.gridWidth)).toBeLessThan(1);
-    expect(card.bottom-card.top).toBeGreaterThanOrEqual(68);
-    if(i)expect(card.top).toBeGreaterThanOrEqual(geometry[i-1].bottom);
+    expect(geometry.length).toBeGreaterThan(1);
+    expect(geometry[0].top).toBeGreaterThan((await page.locator(".launchpad").boundingBox())!.y+(await page.locator(".launchpad").boundingBox())!.height);
+    for(const [i,card] of geometry.entries()){
+      expect(Math.abs(card.left)).toBeLessThan(1);
+      expect(Math.abs(card.width-card.gridWidth)).toBeLessThan(1);
+      expect(card.bottom-card.top).toBeGreaterThanOrEqual(68);
+      if(i)expect(card.top).toBeGreaterThanOrEqual(geometry[i-1].bottom);
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await page.setViewportSize({width:1280,height:900});
-  await expect(page.getByRole("region",{name:"Quick actions"})).toBeVisible();
-  await expect(page.getByRole("region",{name:"Browse by category"})).toBeVisible();
 });

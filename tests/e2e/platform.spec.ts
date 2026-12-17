@@ -246,7 +246,7 @@ test("workspace fits representative mobile, tablet and desktop sizes",async ({pa
   for (const width of [320,375,390,768,1024,1440,1920]) {
     await page.setViewportSize({width,height:900});
     await page.goto("/");
-    await expect(page.getByRole("heading",{name:"Quick actions"})).toBeVisible();
+    await expect(page.getByRole("link",{name:"Browse all tools",exact:true})).toBeVisible();
     if([390,1440].includes(width))await page.screenshot({path:"test-results/home-"+width+".png"});
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
