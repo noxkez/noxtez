@@ -1,0 +1,17 @@
+node_modules/
+.codex-attachments/
+preview/cream.png
+.pnpm-store/
+.next/
+.data/
+.env*
+!.env.example
+test-results/
+playwright-report/
+*.tsbuildinfo
+next-env.d.ts
+*.log
+
+public/engines/
+
+test-results-everyday/

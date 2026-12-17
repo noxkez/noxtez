@@ -1,0 +1,50 @@
+import { readFile,mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import postgres from "postgres";
+
+type Value = string | number | boolean | null;
+export type Database = {
+  query<T extends Record<string, unknown> = Record<string, unknown>>(query:string,params?:Value[]):Promise<T[]>;
+  transaction<T>(operation:(db:Database)=>Promise<T>):Promise<T>;
+};
+export const databaseConfigured = () => Boolean(process.env.DATABASE_URL || process.env.NOXTEZ_LOCAL_DB === "1");
+const globalDb = globalThis as typeof globalThis & { noxtezDatabase?:Promise<Database> };
+export const migrationPath = () => resolve("supabase/migrations/0001_platform.sql");
+
+export function pgliteAdapter(db:PGlite):Database {
+  return {
+    query:async <T extends Record<string,unknown>>(query:string,params:Value[] = []) => (await db.query<T>(query,params)).rows,
+    transaction: operation => db.transaction(async tx => {
+      const adapter:Database = { query:async <T extends Record<string,unknown>>(query:string,params:Value[] = []) => (await tx.query<T>(query,params)).rows, transaction: callback => callback(adapter) };
+      return operation(adapter);
+    })
+  };
+}
+async function connect():Promise<Database> {
+  if (process.env.DATABASE_URL) {
+    const client = postgres(process.env.DATABASE_URL,{max:8,prepare:false,idle_timeout:30,connect_timeout:8,onnotice:()=>{}});
+    function adapter(sql: ReturnType<typeof postgres> | postgres.TransactionSql):Database {
+      const db: Database = {
+        query:async <T extends Record<string,unknown>>(query:string,params:Value[] = []) => await sql.unsafe(query,params) as unknown as T[],
+        transaction: operation => "begin" in sql ? client.begin(async tx => await operation(adapter(tx))) as Promise<Awaited<ReturnType<typeof operation>>> : operation(db)
+      };
+      return db;
+    }
+    return adapter(client);
+  }
+  if (process.env.NOXTEZ_LOCAL_DB !== "1") throw new Error("The database has not been configured.");
+  const directory = process.env.NOXTEZ_LOCAL_DB_DIR || resolve(".data/pglite");
+  if (directory !== "memory://") await mkdir(directory,{ recursive:true });
+  const db = new PGlite(directory);
+  await db.exec(await readFile(migrationPath(),"utf8"));
+  await db.exec(await readFile(resolve("supabase/migrations/0002_inquiries.sql"),"utf8"));
+  await db.exec(await readFile(resolve("supabase/migrations/0003_username.sql"),"utf8"));
+  await db.exec(await readFile(resolve("supabase/migrations/0004_sponsor_slots.sql"),"utf8"));
+  return pgliteAdapter(db);
+}
+export function getDb() {
+  if (!globalDb.noxtezDatabase) globalDb.noxtezDatabase = connect().catch(error => { delete globalDb.noxtezDatabase; throw error; });
+  return globalDb.noxtezDatabase;
+}
+

@@ -1,0 +1,54 @@
+"use client";
+import dynamic from "next/dynamic";
+import type {Tool} from "@/lib/catalog";
+import {useState,useEffect,useRef} from "react";
+import {FileUp} from "lucide-react";
+import {takeFiles,validateFiles,acceptFor} from "@/lib/files";
+import {recordRecent} from "@/lib/personal";
+import {rememberFiles} from "@/lib/local-files";
+import type {EditorProps} from "./studio/common";
+const editors={
+ life:dynamic<EditorProps>(()=>import("./studio/life")),
+ games:dynamic<EditorProps>(()=>import("./studio/games")),
+ code:dynamic<EditorProps>(()=>import("./studio/code")),
+ advanced:dynamic<EditorProps>(()=>import("./studio/advanced")),
+ colors:dynamic<EditorProps>(()=>import("./studio/colors")),
+ photo:dynamic<EditorProps>(()=>import("./studio/photo")),
+ pdf:dynamic<EditorProps>(()=>import("./studio/pdf")),
+ files:dynamic<EditorProps>(()=>import("./studio/files")),
+ organize:dynamic<EditorProps>(()=>import("./studio/organize")),
+ media:dynamic<EditorProps>(()=>import("./studio/media"))
+};
+export function Studio({tool}:{tool:Tool}){
+  const [files,setFiles]=useState<File[]>([]);
+  const [error,setError]=useState("");
+  const [revision,restart]=useState(0);
+  const picker=useRef<HTMLInputElement>(null);
+  const token=useRef(0);
+  async function add(selected:File[]){
+    if(!selected.length)return;
+    const request=++token.current;
+    const list=tool.multiple?[...files,...selected]:selected;
+    try{
+      if(tool.input==="file")await validateFiles(tool,list);
+      if(request!==token.current)return;
+      setFiles(list);restart(n=>n+1);setError("");
+      if(tool.input==="file")rememberFiles(selected,tool.id);
+    }catch(e){setError(e instanceof Error?e.message:"Unable to open file.");}
+  }
+  useEffect(()=>{recordRecent(tool.id);void add(takeFiles(tool.id));},[tool.id]);
+  const Editor=editors[tool.studio!];
+  const accept=tool.id==="zip-extract"?".zip":tool.studio==="media"?(tool.id==="video-frame"?"video/*":"audio/*"):acceptFor(tool.formats);
+  const fileLabel=tool.studio==="media"?(tool.id==="video-frame"?"a video":"an audio file"):tool.id==="zip-extract"?"a ZIP archive":tool.formats?.join(", ")??"files";
+  const ready=files.length || !tool.input || tool.id==="text-to-pdf" || tool.category==="data";
+  return <div className="visual-studio panel" onDragOver={e=>{if(tool.input==="file")e.preventDefault();}} onDrop={e=>{if(tool.input==="file"){e.preventDefault();void add(Array.from(e.dataTransfer.files));}}}>
+    {tool.input==="file"&&<div className={"visual-loader "+(files.length?"loaded":"")}>
+      <input ref={picker} hidden aria-label="Open local file" type="file" accept={accept} multiple={tool.multiple} onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value="";}}/>
+      <button className="button button-primary" onClick={()=>picker.current?.click()}><FileUp size={17}/>{files.length?tool.multiple?"Add files":"Replace file":tool.multiple?"Choose files":"Choose a file"}</button>
+      <span>{files.length?files.length===1?files[0].name:files.length+" files":"or drop "+fileLabel+" here · Up to 25 MB each"}</span>
+      {!!files.length&&<button className="button button-outline" onClick={()=>{token.current++;setFiles([]);restart(n=>n+1);setError("");}}>Clear</button>}
+    </div>}
+    {error&&<p className="form-error" role="alert">{error}</p>}
+    {!!ready && <Editor key={revision} id={tool.id} files={files}/>}
+  </div>;
+}
