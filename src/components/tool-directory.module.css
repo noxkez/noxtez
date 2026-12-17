@@ -1,0 +1,39 @@
+.directory { display:grid; gap: clamp(20px, 3vw, 34px); min-width:0; }
+
+.controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
+.controls :global(.inline-search) { width:100%; min-width:0; min-height:44px; }
+.controls select { width:100%; min-height:44px; }
+
+.sectionHeading { display:flex; gap:12px; flex-wrap:wrap; justify-content:space-between; align-items:baseline; margin:0 0 10px; }
+.sectionHeading h2 { font-size:clamp(1.1rem, 2vw, 1.35rem); font-weight:750; margin:0; }
+.sectionHeading p { color:var(--muted); font-size:.82rem; margin:0; }
+.categories, .results { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+.categories { grid-template-columns:repeat(auto-fit,minmax(min(100%, 200px),1fr)); }
+.results { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.categories > li, .results > li { min-width:0; }
+
+.category { display:flex; height:100%; align-items:center; gap:9px; padding:8px; background:var(--surface); border:1px solid var(--line); border-radius:12px; min-height:54px; }
+.category:hover { border-color:var(--accent); background:var(--soft); }
+.category:focus-visible { outline-offset:2px; }
+.category :global(.tool-icon) { width:34px; height:34px; flex:none; }
+.category > span:last-child { display:grid; min-width:0; }
+.category b { font-size:.83rem; line-height:1.25; overflow-wrap:anywhere; }
+.category small { color:var(--muted); font-size:.74rem; margin-top:2px; }
+
+.processing { display:inline-flex; align-items:center; gap:4px; }
+.results :global(.tool-card) { height:100%; min-height:0; padding:0; border-radius:12px; }
+.results :global(.tool-card a) { display:grid; grid-template-columns:36px minmax(0,1fr); grid-template-rows:auto 1fr; column-gap:10px; padding:11px 59px 11px 11px; min-height:66px; }
+.results :global(.tool-card .tool-icon) { grid-row:span 2; width:36px; height:36px; border-radius:10px; }
+.results :global(.tool-card .tool-icon svg) { width:18px; height:18px; }
+.results :global(.tool-card strong) { margin:0 0 2px; font-size:.88rem; line-height:1.25; }
+.results :global(.tool-card p) { margin:0; font-size:.78rem; line-height:1.35; }
+.results :global(.star-toggle) { min-width:44px; min-height:44px; top:8px; right:7px; }
+.more { display:flex; justify-content:center; margin-top:16px; }
+
+@media (max-width: 680px) {
+  .controls, .results { grid-template-columns:minmax(0,1fr); }
+  .categories { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 340px) {
+  .categories { grid-template-columns:minmax(0,1fr); }
+}

@@ -7,14 +7,15 @@ test("mobile processor shows inputs and outputs, explains errors, and jumps to a
   await expect(page.getByRole("heading",{name:"JSON Formatter",exact:true})).toBeVisible();
   await expect(page.locator(".tool-intro p")).toBeVisible();
   await expect(page.locator(".tool-facts")).toContainText("On this device");
+  const processorError=page.locator(".processor-input .form-error[role=alert]");
   const text=page.getByRole("textbox",{name:"Source text"});
   await text.fill("{");
   await page.getByRole("button",{name:"Run tool",exact:true}).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(processorError).toBeVisible();
   await text.fill('{"a":1}');
   await page.getByRole("button",{name:"Run tool",exact:true}).click();
   await expect(page.locator(".tool-output-text")).toContainText('"a": 1');
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(processorError).toHaveCount(0);
   await page.getByRole("button",{name:"Go to result",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Result",exact:true})).toBeFocused();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
