@@ -25,6 +25,8 @@ try {
     const dims=await page.locator(".drop-filled").evaluate(node=>[node.scrollHeight-node.clientHeight,document.documentElement.scrollWidth-innerWidth]);
     assert.deepEqual(dims,[0,0]);
     if(width<600)await page.screenshot({path:"preview/mobile-upload.png"});
+    const more=page.getByRole("button",{name:/^Show all \d+ tools$/});
+    if(await more.isVisible())await more.click();
     await page.getByRole("button",{name:"Remove Image Metadata",exact:true}).click();
     await page.getByRole("button",{name:"Download PNG"}).waitFor();
     assert.equal(await page.evaluate(()=>scrollY),0);

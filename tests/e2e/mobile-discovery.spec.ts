@@ -27,3 +27,24 @@ test("mobile ranks a PDF pair for merging and offers no unrelated parser for unk
   await expect(page.getByText(/Unrecognized format/)).toBeVisible();
   await expect(page.locator(".drop-matches button")).toHaveText(["ZIP Creator"]);
 });
+
+test("single PDF shows six ranked actions and keyboard expansion preserves access",async({page})=>{
+  await page.goto("/");
+  const pdf=await PDFDocument.create();
+  pdf.addPage();
+  await page.getByLabel("Choose files",{exact:true}).setInputFiles({name:"a.pdf",mimeType:"application/pdf",buffer:Buffer.from(await pdf.save())});
+  await expect(page.locator(".drop-matches button").first()).toHaveText("PDF Editor");
+  const visible=page.locator(".drop-matches button:visible");
+  await expect(visible).toHaveCount(6);
+  const open=page.getByRole("button",{name:/^Show all \d+ tools$/});
+  const caption=await open.textContent();
+  const total=Number(caption?.match(/\d+/)?.[0]);
+  await expect(open).toHaveAttribute("aria-expanded","false");
+  await open.focus();
+  await open.press("Enter");
+  await expect(visible).toHaveCount(total);
+  const close=page.getByRole("button",{name:"Show fewer",exact:true});
+  await expect(close).toHaveAttribute("aria-expanded","true");
+  await close.press("Space");
+  await expect(visible).toHaveCount(6);
+});
