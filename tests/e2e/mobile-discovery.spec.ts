@@ -4,6 +4,7 @@ import {PDFDocument} from "pdf-lib";
 test.use({viewport:{width:390,height:844},hasTouch:true});
 test("mobile selects a CSV and hands it to the locally running CSV Studio",async({page})=>{
   await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
   await expect(page.getByRole("heading",{name:"Find the right tool for your file"})).toBeVisible();
   await expect(page.getByText("Your files stay on this device")).toBeVisible();
   await page.getByLabel("Choose files",{exact:true}).setInputFiles({name:"sales.csv",mimeType:"text/csv",buffer:Buffer.from("Order,Amount\n001,25\n")});
@@ -17,6 +18,7 @@ test("mobile selects a CSV and hands it to the locally running CSV Studio",async
 
 test("mobile ranks a PDF pair for merging and offers no unrelated parser for unknown files",async({page})=>{
   await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
   const pdf=await PDFDocument.create();
   pdf.addPage();
   const buffer=Buffer.from(await pdf.save());
@@ -30,6 +32,7 @@ test("mobile ranks a PDF pair for merging and offers no unrelated parser for unk
 
 test("single PDF shows six ranked actions and keyboard expansion preserves access",async({page})=>{
   await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
   const pdf=await PDFDocument.create();
   pdf.addPage();
   await page.getByLabel("Choose files",{exact:true}).setInputFiles({name:"a.pdf",mimeType:"application/pdf",buffer:Buffer.from(await pdf.save())});
@@ -56,6 +59,7 @@ test("phone stacks ads while wide homepage keeps tools left and two sponsor colu
     const phone=width===390;
     await page.setViewportSize({width,height:900});
     await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
     const drop=page.locator(".launchpad");
     await expect(drop.getByRole("heading",{level:1})).toBeVisible();
     await expect(drop.getByRole("link",{name:"Browse all tools",exact:true})).toBeVisible();
