@@ -12,7 +12,7 @@ test("mobile selects a CSV and hands it to the locally running CSV Studio",async
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button",{name:"CSV Studio",exact:true}).click();
   await expect(page).toHaveURL(/\/tools\/csv-studio$/);
-  await expect(page.getByText("sales.csv",{exact:true})).toBeVisible();
+  await expect(page.locator(".visual-loader").getByText("sales.csv",{exact:true})).toBeVisible();
 });
 
 test("mobile ranks a PDF pair for merging and offers no unrelated parser for unknown files",async({page})=>{

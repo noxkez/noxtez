@@ -546,7 +546,7 @@ body .preferences [role="status"] {
   body .home-stage .launchpad .drop-matches .match-action { min-height:48px; font-size:13px; padding:8px; }
   body .home-stage .sponsor-board { grid-row:2; padding:9px 11px; gap:5px; border-radius:14px; }
   body .home-stage .sponsor-board .board-grid { display:grid; grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:minmax(200px,83%); grid-auto-rows:minmax(52px,auto); overflow-x:auto; scrollbar-width:thin; padding:3px; }
-  body .home-stage .sponsor-board .ad-tile { min-height:44px; padding:6px 8px; }
+  body .home-stage .sponsor-board .ad-tile { position:relative; grid-column:auto; min-height:44px; padding:6px 8px; }
   body .home-stage .sponsor-board .ad-tile div { min-width:0; }
   body .home-stage .sponsor-board .ad-tile small { display:none; }
   body .home-stage .sponsor-board .ad-tile strong { display:block; white-space:normal; overflow-wrap:anywhere; line-height:1.23; }
