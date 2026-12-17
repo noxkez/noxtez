@@ -598,3 +598,15 @@ body .tool-home-stage .sponsor-board { grid-row:auto; align-self:start; }
 @media (max-width:640px) {
   body .tool-home-stage .tool-home-secondary { display:none; }
 }
+
+@media (min-width:1050px) {
+  body .tool-home-stage .tool-home-main .quick-grid {
+    grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));
+  }
+  body .tool-home-stage .tool-home-main .category-grid {
+    grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));
+  }
+  body .tool-home-stage .tool-home-main :is(.quick-item,.category-card) b {
+    word-break:normal; overflow-wrap:break-word;
+  }
+}
