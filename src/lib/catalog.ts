@@ -29,7 +29,7 @@ const field = (key: string, label: string, value: string): InputField => ({ key,
 export type Format = "PDF" | "PNG" | "JPEG" | "WebP" | "CSV" | "JSON" | "TEXT";
 export type Definition = {
   id: string; title: string; category: CategoryId; description: string; keywords: string;
-  guide: string; studio?:"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
+  guide: string; studio?:"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
   fields?: InputField[]; icon?: string; sample?: string; multiple?: boolean; maxFiles?: number;
 };
 const definitions: Definition[] = [
@@ -69,6 +69,7 @@ const definitions: Definition[] = [
   { id: "loan-emi", title: "Loan EMI Calculator", category: "business", icon: "chart", description: "Estimate monthly payments for a fixed-rate amortizing loan.", keywords: "loan EMI installment monthly payment interest finance", guide: "Enter principal, annual nominal interest rate and term in months. Assumes fixed monthly payments and excludes taxes, fees and insurance.", fields: [number("principal","Principal","10000"), number("rate","Annual interest (%)","6"), number("months","Term (months)","36")] },
   { id: "percentage", title: "Percentage Calculator", category: "general", icon: "chart", description: "Find a percentage of a value or express a part as a percent.", keywords: "percent percentage math number part whole", guide: "Choose a direction and enter two numbers. The second number represents the base value or whole.", fields: [choice("mode","Calculation",["Percent of value","Part as percent"]), number("a","Percent or part","15"), number("b","Base value or whole","200")] },
   { id: "unit-convert", title: "Length Converter", category: "general", icon: "grid", description: "Convert between metric and imperial length units.", keywords: "unit convert length meter kilometer miles feet inches measurement", guide: "Enter a value and choose source and destination units.", fields: [number("value","Value","1"), choice("from","From",["Kilometers","Meters","Centimeters","Miles","Feet","Inches"]), choice("to","To",["Miles","Kilometers","Meters","Centimeters","Feet","Inches"])] },
+  { id: "csv-reconciliation", title: "CSV Reconciliation", category: "data", description: "Compare two CSVs by a key column to find missing, duplicate, and blank IDs.", keywords: "reconcile compare match spreadsheet join missing duplicates audit two csv files", guide: "Open the left and right CSVs, choose a key column in each, then compare and download the complete report. Both files stay in your browser.", studio: "csv-reconciliation", formats: ["CSV"], output: "CSV report" },
   ...studioTools,...documents,...daily,...calculatorTools,...operationTools,
 ];
 

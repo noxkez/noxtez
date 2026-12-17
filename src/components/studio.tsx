@@ -8,6 +8,7 @@ import {recordRecent} from "@/lib/personal";
 import {rememberFiles} from "@/lib/local-files";
 import type {EditorProps} from "./studio/common";
 const editors={
+ "csv-reconciliation":dynamic<EditorProps>(()=>import("./studio/csv-reconciliation")),
  life:dynamic<EditorProps>(()=>import("./studio/life")),
  games:dynamic<EditorProps>(()=>import("./studio/games")),
  code:dynamic<EditorProps>(()=>import("./studio/code")),
