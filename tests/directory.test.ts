@@ -11,6 +11,8 @@ import { runTool } from "../src/engine/run";
 const run=(id:string,values:Record<string,string>={},text=getTool(id)?.sample??"",files:File[]=[])=>runTool({id,text,files,values});
 test("registry is searchable and all routes fit owner settings",()=>{
   assert.equal(tools.length,1002);
+  assert.equal(getTool("unit-convert")?.category,"units");
+  assert.equal(tools.filter(tool=>tool.category==="units").length,62);
   for(const tool of tools){
     assert.ok(tool.id.length<=48,tool.id);
     assert.equal(searchTools(tool.title,tools,1)[0]?.id,tool.id);

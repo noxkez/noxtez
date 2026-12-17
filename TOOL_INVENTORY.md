@@ -13,9 +13,9 @@ This file lists each registered tool once. The public directory filters entries 
 | Text & Writing | 29 |
 | Security & Privacy | 5 |
 | Business & Finance | 49 |
-| General Utilities | 70 |
+| General Utilities | 69 |
 | Date & Time | 61 |
-| Unit Converters | 61 |
+| Unit Converters | 62 |
 | Format Checkers | 69 |
 | Math & Engineering | 187 |
 | Statistics | 115 |
@@ -350,7 +350,6 @@ This file lists each registered tool once. The public directory filters entries 
 | Greeting Card & Wish Maker | `/tools/greeting-card` |
 | Grocery Unit Price | `/tools/grocery` |
 | Hat & Glove Size Chart | `/tools/hat-glove` |
-| Length Converter | `/tools/unit-convert` |
 | Minesweeper | `/tools/minesweeper` |
 | Morse Code Translator | `/tools/morse` |
 | Numerology & Name Number | `/tools/numerology` |
@@ -488,6 +487,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Inductance Converter | `/tools/unit-inductance` |
 | Jerk Converter | `/tools/unit-jerk` |
 | Kinematic Viscosity Converter | `/tools/unit-kinematic-viscosity` |
+| Length Converter | `/tools/unit-convert` |
 | Linear Density Converter | `/tools/unit-linear-density` |
 | Luminance Converter | `/tools/unit-luminance` |
 | Luminous Intensity Converter | `/tools/unit-luminous-intensity` |
