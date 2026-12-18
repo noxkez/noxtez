@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "noxtez",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "previews": {
+    "vars": {
+      "NOXTEZ_LOCAL_DB": "0",
+      "SITE_URL": "https://noxtez-hyperdrive-preview-noxtez.ruxy.workers.dev"
+    },
+    "hyperdrive": [
+      {
+        "binding": "HYPERDRIVE",
+        "id": "d797bdb2ec2c4f9d8746ad9e854f1d81"
+      }
+    ],
+    "observability": {
+      "enabled": true
+    }
+  }
+}

@@ -15,3 +15,8 @@ next-env.d.ts
 public/engines/
 
 test-results-everyday/
+
+# Generated Cloudflare preview artifacts
+.open-next/
+.wrangler/
+.dev.vars*
