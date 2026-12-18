@@ -26,9 +26,11 @@ export default async function Home() {
     </div>
     <SponsorBoard/>
     <section className="home-mobile-categories" aria-labelledby="mobile-categories-title">
-      <h2 id="mobile-categories-title">Browse by category</h2>
+      <div className="home-mobile-category-heading">
+        <h2 id="mobile-categories-title">Browse by category</h2>
+        <Link href="/tools" className="button button-outline">Browse all tools</Link>
+      </div>
       <CategoryGrid/>
-      <Link href="/tools" className="button button-primary">Browse all tools</Link>
     </section>
   </div>;
 }
