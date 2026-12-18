@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { categories,getTool,highlights } from "@/lib/catalog";
+import { isHomeSlotCount } from "@/lib/owner-save";
 import { rooms } from "./community";
 import type { Database } from "./db";
 import { bigint,bool,HttpError,slug,string,uuid } from "./http";
@@ -63,8 +64,8 @@ export async function ownerAction(db:Database,data:Record<string,unknown>) {
       subject=uuid(data.id);
       await tx.query("DELETE FROM noxtez.inquiries WHERE id=$1",[subject]);
     } else if (action === "home-slots") {
-      const count=Number(data.count);
-      if(!Number.isInteger(count)||count<0||count>24)throw new HttpError(400,"Choose 0 to 24 homepage slots.");
+      const count=data.count;
+      if(!isHomeSlotCount(count))throw new HttpError(400,"Choose 0 to 24 homepage slots.");
       await homeCapacity(tx,true);
       const conflicts=await tx.query("SELECT id FROM noxtez.sponsors WHERE placement='home' AND slot>$1 AND active AND ends_at>now() LIMIT 1",[count]);
       if(conflicts.length)throw new HttpError(409,"Move or pause campaigns in the slots you want to remove.");

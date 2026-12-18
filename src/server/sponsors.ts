@@ -39,13 +39,15 @@ export async function homeCapacity(db:Database,lock=false) {
   const [row]=await db.query<{value:number}>("SELECT value FROM noxtez.settings WHERE key='home-slots'"+(lock?" FOR UPDATE":""));
   return Number(row?.value??5);
 }
-const readPublicBoard=publicDatabaseRead("public_sponsor_board_unavailable",async()=>{
+export type PublicSponsorBoard = {capacity:number|null;ads:Sponsor[]};
+const readPublicBoard=publicDatabaseRead<PublicSponsorBoard>("public_sponsor_board_unavailable",async()=>{
   const db=await getDb();
   const capacity=await homeCapacity(db);
+  if(capacity===0)return {capacity,ads:[]};
   const ads=await db.query<Sponsor>("SELECT DISTINCT ON (slot) id,slot,name,description,logo,placement FROM noxtez.sponsors WHERE active AND placement='home' AND slot <= $1 AND starts_at<=now() AND ends_at>now() ORDER BY slot,starts_at DESC,id",[capacity]);
   return {capacity,ads};
-},()=>({capacity:0,ads:[] as Sponsor[]}));
-export async function publicBoard(){
+},()=>({capacity:null,ads:[]}));
+export async function publicBoard():Promise<PublicSponsorBoard>{
   if(!databaseConfigured()) return {capacity:5,ads:[] as Sponsor[]};
   await connection();
   // Never advertise unverified availability during a database outage.

@@ -1,9 +1,10 @@
 "use client";
-import { useCallback,useEffect,useState,type FormEvent,type ReactNode } from "react";
+import { useCallback,useEffect,useRef,useState,type FormEvent,type ReactNode } from "react";
 import { categories,highlights,tools } from "@/lib/catalog";
 import type { Room } from "@/server/community";
 import type { Sponsor,Placement } from "@/server/sponsors";
 import type { TezSettings } from "@/server/settings";
+import { isHomeSlotCount,saveOwnerChange } from "@/lib/owner-save";
 
 type State = {
   rooms:Room[];
@@ -101,27 +102,34 @@ export function Owner({ signedIn,enrollmentEnabled,passwordOnly }: { signedIn:bo
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
   const [busy,setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [needsReload,setNeedsReload] = useState(false);
+  const [sponsorDraftVersion,setSponsorDraftVersion] = useState(0);
   const refresh = useCallback(async () => {
     const result = await fetch("/api/owner");
     const data = await result.json();
     if (result.status === 403) { setAccess(false);setState(null); }
     if (!result.ok) throw new Error(data.error || "Could not load owner data.");
-    setState(data);
+    setState(data);setNeedsReload(false);
   },[]);
   useEffect(() => { if (access) void refresh().catch(issue => setError(issue.message)); },[access,refresh]);
   const submit:Submit = async data => {
-    if (busy) return false;
-    setBusy(true);setError("");setNotice("");
+    if (busy || busyRef.current || (needsReload && data.action !== "logout")) return false;
+    busyRef.current=true;setBusy(true);setError("");setNotice("");
     try {
-      const result = await fetch("/api/owner",{ method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data) });
-      const message = await result.json();
-      if (!result.ok) throw new Error(message.error || "Action could not be saved.");
+      const shouldReload=data.action!=="login"&&data.action!=="logout";
+      const outcome=await saveOwnerChange(async()=>{
+        const result = await fetch("/api/owner",{ method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data) });
+        const message = await result.json();
+        if (!result.ok) throw new Error(message.error || "Action could not be saved.");
+      },shouldReload?refresh:undefined);
       if (data.action === "login") setAccess(true);
-      else if (data.action === "logout") { setAccess(false);setState(null); }
-      else { await refresh();setNotice("Change saved."); }
+      else if (data.action === "logout") { setAccess(false);setState(null);setNeedsReload(false); }
+      else if(outcome==="saved_needs_reload"){setNeedsReload(true);setNotice("Change saved.");}
+      else setNotice("Change saved.");
       return true;
     } catch (issue) { setError(issue instanceof Error ? issue.message : "Action could not be saved.");return false; }
-    finally { setBusy(false); }
+    finally { busyRef.current=false;setBusy(false); }
   };
   function login(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -156,8 +164,9 @@ export function Owner({ signedIn,enrollmentEnabled,passwordOnly }: { signedIn:bo
   </form>;
   return <div className="owner-view"><div className="owner-nav"><nav aria-label="Owner sections">{sections.map(item => <button key={item} className="button button-outline" aria-pressed={section===item} onClick={() => { setSection(item);setNotice("");setError(""); }}>{item}</button>)}</nav><button className="button button-outline action-small" onClick={() => void submit({action:"logout"})}>Sign out</button></div>
     {error && <p role="alert" className="form-error">{error}</p>}{notice && <p role="status" className="muted">{notice}</p>}
+    {needsReload && <div className="panel info-panel"><p role="status">Your change was saved, but the dashboard couldn’t reload. Reload the dashboard before making another change.</p><button type="button" className="button button-outline action-small" disabled={busy} onClick={async()=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);setError("");try{await refresh();}catch(issue){setError(issue instanceof Error?issue.message:"Could not reload the dashboard.");}finally{busyRef.current=false;setBusy(false);}}}>Reload dashboard</button></div>}
     {!state ? <p className="muted" role="status">{error ? <button className="button button-outline action-small" onClick={() => void refresh().catch(issue => setError(issue.message))}>Retry loading</button> : "Loading owner data…"}</p> :
-    <fieldset className="owner-content" disabled={busy}><legend className="sr-only">{section}</legend>
+    <fieldset className="owner-content" disabled={busy || needsReload}><legend className="sr-only">{section}</legend>
       {section === "Overview" && <div className="owner-metrics">{Object.entries(state.metrics).map(([key,value]) => <div className="panel info-panel" key={key}><b>{value}</b><span>{key}</span></div>)}</div>}
       {section === "Catalog" && <>
         {categories.map(category => <Editor key={category.id} title={category.name} onSave={data => void submit({ action:"category",slug:category.id,enabled:data.has("enabled") })}>
@@ -175,11 +184,11 @@ export function Owner({ signedIn,enrollmentEnabled,passwordOnly }: { signedIn:bo
         <h2>Open abuse reports</h2>{state.reports.length ? state.reports.map(report => <article className="panel info-panel" key={report.id}><b>@{report.username} in #{report.room_slug}</b><blockquote>{report.body}</blockquote><p>{report.reason}</p><div className="processor-actions">{["dismiss","hide","suspend"].map(resolution => <button key={resolution} className="button button-outline" onClick={() => void submit({action:"review-report",id:report.id,resolution})}>{resolution === "dismiss" ? "Dismiss report" : resolution === "hide" ? "Hide message" : "Suspend identity"}</button>)}</div></article>) : <p className="muted">No open reports.</p>}
         <Editor title="Set an identity’s suspension status" onSave={data => void submit({action:"suspend",id:data.get("id"),suspended:data.has("suspended")})}>{field("id","Profile ID","","text",true)}{check("suspended","Suspended",true)}</Editor>
       </>}
-      {section === "Sponsors" && <><div className="slot-overview">{["home","category","tool","community"].map(slot=> <div key={slot} className="panel info-panel"><b>{slot}</b><p>{state.sponsors.filter(item=>item.placement===slot && item.active && +new Date(item.starts_at)<=Date.now() && +new Date(item.ends_at)>Date.now()).length} active now</p></div>)}</div><form className="panel capacity-form" aria-label="Homepage ad slots" onSubmit={event=>{event.preventDefault();void submit({action:"home-slots",count:Number(new FormData(event.currentTarget).get("count"))});}}>
+      {section === "Sponsors" && <><div className="slot-overview">{["home","category","tool","community"].map(slot=> <div key={slot} className="panel info-panel"><b>{slot}</b><p>{state.sponsors.filter(item=>item.placement===slot && item.active && +new Date(item.starts_at)<=Date.now() && +new Date(item.ends_at)>Date.now()).length} active now</p></div>)}</div><form className="panel capacity-form" aria-label="Homepage ad slots" onSubmit={event=>{event.preventDefault();const input=event.currentTarget.elements.namedItem("count");const count=input instanceof HTMLInputElement?input.valueAsNumber:NaN;if(!isHomeSlotCount(count)){setError("Choose 0 to 24 homepage slots.");return;}void submit({action:"home-slots",count});}}>
 <label className="field"><span>Homepage slots (0–24)</span><input key={state.homeSlots} type="number" name="count" min={0} max={24} step={1} required defaultValue={state.homeSlots}/></label>
 <button className="button button-primary" type="button" disabled={busy || state.homeSlots >= 24} onClick={() => void submit({action:"home-slots",count:state.homeSlots+1})}>Add ad slot</button>
 <button className="button button-outline" type="submit" disabled={busy}>Update slots</button><small>{state.homeSlots} {state.homeSlots === 1 ? "slot" : "slots"} on the homepage. Add one slot or enter a new total. Zero hides the board.</small></form>
-<h2>Sponsorship inbox</h2>{!state.inquiries.length && <p className="muted">No new inquiries.</p>}{state.inquiries.map(item=><article className="panel info-panel" key={item.id}><div><b>{item.email} · {item.placement} {item.slot && " · Slot "+item.slot}</b>{item.requested_from && <p>{item.requested_from} to {item.requested_until} UTC</p>}<p>{item.message}</p><small>{new Date(item.created_at).toLocaleDateString()}</small></div><button className="button button-outline" onClick={()=>{setBooking(item);requestAnimationFrame(()=>{const el=document.querySelector<HTMLDetailsElement>(".book-editor details");if(el){el.open=true;el.scrollIntoView({block:"center"});}});}}>Prepare booking</button><button className="button destructive" disabled={busy} onClick={()=>{if(window.confirm("Permanently remove this inquiry?"))void submit({action:"delete-inquiry",id:item.id});}}>Delete inquiry</button></article>)}<div className="book-editor"><SponsorEditor capacity={state.homeSlots} key={(booking?.id??"new")+state.sponsors.length} submit={async data=>{const ok=await submit(data);if(ok)setBooking(undefined);return ok;}} request={booking}/></div>{state.sponsors.map(campaign => <SponsorEditor capacity={state.homeSlots} key={campaign.id} campaign={campaign} submit={submit}/>)}</>}
+<h2>Sponsorship inbox</h2>{!state.inquiries.length && <p className="muted">No new inquiries.</p>}{state.inquiries.map(item=><article className="panel info-panel" key={item.id}><div><b>{item.email} · {item.placement} {item.slot && " · Slot "+item.slot}</b>{item.requested_from && <p>{item.requested_from} to {item.requested_until} UTC</p>}<p>{item.message}</p><small>{new Date(item.created_at).toLocaleDateString()}</small></div><button className="button button-outline" onClick={()=>{setBooking(item);requestAnimationFrame(()=>{const el=document.querySelector<HTMLDetailsElement>(".book-editor details");if(el){el.open=true;el.scrollIntoView({block:"center"});}});}}>Prepare booking</button><button className="button destructive" disabled={busy} onClick={()=>{if(window.confirm("Permanently remove this inquiry?"))void submit({action:"delete-inquiry",id:item.id});}}>Delete inquiry</button></article>)}<div className="book-editor"><SponsorEditor capacity={state.homeSlots} key={(booking?.id??"new")+":"+sponsorDraftVersion} submit={async data=>{const ok=await submit(data);if(ok){setBooking(undefined);setSponsorDraftVersion(version=>version+1);}return ok;}} request={booking}/></div>{state.sponsors.map(campaign => <SponsorEditor capacity={state.homeSlots} key={campaign.id} campaign={campaign} submit={submit}/>)}</>}
       {section === "Tez" && <TezEditor state={state} submit={submit}/>}
       {section === "Public pages" && ["about","privacy","terms","contact"].map(page => <Editor key={page} title={page[0].toUpperCase()+page.slice(1)} onSave={data => void submit({ action:"content",page,text:data.get("text") })}><label className="field"><span>Additional public text</span><textarea name="text" maxLength={2500} rows={6} defaultValue={state.content.find(item => item.key==="page:"+page)?.value ?? ""}/></label></Editor>)}
       {section === "Audit" && <div className="panel info-panel result-table"><h2>Owner audit log</h2><table><thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Subject</th></tr></thead><tbody>{state.audit.map(row => <tr key={row.id}><td>{new Date(row.created_at).toLocaleString()}</td><td>{row.action}</td><td>{row.subject}</td></tr>)}</tbody></table></div>}

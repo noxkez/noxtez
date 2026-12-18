@@ -51,7 +51,7 @@ export default async function InfoPage({params,searchParams}:Props) {
     }
   }
   const board=info==="contact"?await publicBoard().catch(()=>null):null;
-  const slot=info==="contact"?sponsorshipSlot((await searchParams).slot,board?.capacity):null;
+  const slot=info==="contact"?sponsorshipSlot((await searchParams).slot,board?.capacity??undefined):null;
   const destinations=info==="contact"?createPublicContactLinks({
     email:contactEmail, github:process.env.CONTACT_GITHUB_URL?.trim() || "https://github.com/noxkez/noxtez", linkedin:process.env.CONTACT_LINKEDIN_URL,
     instagram:process.env.CONTACT_INSTAGRAM_URL, youtube:process.env.CONTACT_YOUTUBE_URL,

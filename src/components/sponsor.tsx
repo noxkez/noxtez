@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Megaphone,Plus,Layers3,ArrowUpRight } from "lucide-react";
-import { currentSponsor,publicBoard,type Placement } from "@/server/sponsors";
+import { currentSponsor,publicBoard,type Placement,type PublicSponsorBoard } from "@/server/sponsors";
 import { SponsorImpression } from "./sponsor-impression";
 
 export async function SponsorSlot({ placement }: { placement:Placement }) {
@@ -15,8 +15,16 @@ export async function SponsorSlot({ placement }: { placement:Placement }) {
 }
 
 export async function SponsorBoard(){
-  const {capacity,ads}=await publicBoard();
-  if(!capacity)return null;
+  return <SponsorBoardView {...await publicBoard()}/>;
+}
+
+export function SponsorBoardView({capacity,ads}:PublicSponsorBoard){
+  if(capacity===null)return <aside className="sponsor-board" aria-label="Sponsored placements">
+    <div className="board-title"><h2><Megaphone size={17}/>Sponsored</h2></div>
+    <p>We couldn’t check placement availability right now.</p>
+    <Link className="button board-action" href="/contact#sponsorship"><Megaphone size={15}/>Ask about sponsorship</Link>
+  </aside>;
+  if(capacity===0)return null;
   return <aside className="sponsor-board" aria-label="Sponsored placements">
     <div className="board-title"><h2><Megaphone size={17}/>Sponsored</h2><span>{capacity-ads.length} open</span></div>
     <div className="board-grid">{Array.from({length:capacity},(_,i)=>{
