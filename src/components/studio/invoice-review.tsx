@@ -2,6 +2,8 @@
 import {useEffect,useState} from "react";
 import {invoiceExample,invoiceFields,reviewInvoices} from "@/engine/invoice-review";
 import {errorText,save,type EditorProps} from "./common";
+import {InvoiceScan} from "./invoice-scan";
+import {appendInvoiceDraft} from "@/engine/invoice-candidates";
 
 export default function InvoiceReview({files}:EditorProps){
   const [source,setSource]=useState("");
@@ -20,6 +22,12 @@ export default function InvoiceReview({files}:EditorProps){
   const edit=(text:string)=>{setSource(text);setResult(undefined);setError("");};
   const download=(name:string,text:string)=>save(name,new Blob([text],{type:"text/csv;charset=utf-8"}));
   return <div className="visual-settings" style={{minWidth:0}}>
+    <InvoiceScan append={fields=>{
+      if(busy)return false;
+      try{edit(appendInvoiceDraft(source,fields));return true;}
+      catch(err){setError(errorText(err));return false;}
+    }}/>
+    <h2>Review invoice CSV</h2>
     <p>Paste or open one invoice register. Required columns: <code style={{overflowWrap:"anywhere"}}>{invoiceFields.join(", ")}</code>. Use one row per invoice. This checks the batch on this device; it does not create, send, or pay invoices.</p>
     <label>Invoice CSV source<textarea value={source} disabled={busy} onChange={e=>edit(e.target.value)} rows={8} style={{display:"block",width:"100%",fontFamily:"monospace"}}/></label>
     <div className="button-row">

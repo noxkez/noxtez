@@ -30,7 +30,7 @@ const field = (key: string, label: string, value: string): InputField => ({ key,
 export type Format = "PDF" | "PNG" | "JPEG" | "WebP" | "CSV" | "JSON" | "TEXT" | "HTML" | "XLSX" | "DOCX" | "ZIP" | "AUDIO" | "VIDEO" | "SRT" | "VTT";
 export type Definition = {
   id: string; title: string; category: CategoryId; description: string; keywords: string;
-  guide: string; studio?:"sales-analysis"|"prompt-output-eval"|"subtitle-studio"|"invoice-review"|"career"|"regional-voice"|"office"|"csv-delimiters"|"csv-reshape"|"csv-schema"|"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
+  guide: string; studio?:"video-clip"|"lead-follow-up"|"ai-usage-log"|"recall"|"regional-text"|"sales-analysis"|"prompt-output-eval"|"subtitle-studio"|"invoice-review"|"career"|"regional-voice"|"office"|"csv-delimiters"|"csv-reshape"|"csv-schema"|"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
   fields?: InputField[]; icon?: string; sample?: string; multiple?: boolean; maxFiles?: number; maxInputBytes?: number; maxInputBatchBytes?: number;
 };
 const definitions: Definition[] = [

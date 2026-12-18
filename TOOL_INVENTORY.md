@@ -7,13 +7,13 @@ This file lists each registered tool once. The public directory filters entries 
 | PDF & Documents | 28 |
 | Images & Design | 20 |
 | Design & Colors | 6 |
-| Audio & Video | 9 |
-| Developer & Code | 48 |
+| Audio & Video | 10 |
+| Developer & Code | 49 |
 | Data & Spreadsheets | 66 |
-| Text & Writing | 29 |
+| Text & Writing | 30 |
 | Security & Privacy | 5 |
-| Business & Finance | 50 |
-| General Utilities | 72 |
+| Business & Finance | 51 |
+| General Utilities | 73 |
 | Date & Time | 61 |
 | Unit Converters | 61 |
 | Format Checkers | 69 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1015** |
+| **Total** | **1020** |
 
 ## PDF & Documents
 
@@ -104,12 +104,14 @@ This file lists each registered tool once. The public directory filters entries 
 | Stereo to Mono | `/tools/audio-mono` |
 | Subtitle Studio | `/tools/subtitle-studio` |
 | Trim Audio | `/tools/audio-trim` |
+| Video Clipper | `/tools/video-clip` |
 | Video Frame Capture | `/tools/video-frame` |
 
 ## Developer & Code
 
 | Tool | Route |
 | --- | --- |
+| AI Usage Log Analyzer | `/tools/ai-usage-log` |
 | Base64 Encoder / Decoder | `/tools/base64` |
 | Binary to Hexadecimal | `/tools/sheet-bin2hex` |
 | Binary to Octal | `/tools/sheet-bin2oct` |
@@ -249,6 +251,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Line Sorter | `/tools/line-sort` |
 | List Joiner | `/tools/list-join` |
 | Normalize Spaces | `/tools/sheet-trim` |
+| Regional Text Inspector | `/tools/regional-text` |
 | Remove Blank Lines | `/tools/empty-lines` |
 | Remove Control Characters | `/tools/sheet-clean` |
 | Remove Duplicate Lines | `/tools/text-lines` |
@@ -306,6 +309,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Inventory Reorder Point | `/tools/inventory` |
 | Invoice Batch Review | `/tools/invoice-batch-review` |
 | Invoice Maker | `/tools/invoice-maker` |
+| Lead Follow-up Planner | `/tools/lead-follow-up` |
 | Loan EMI Calculator | `/tools/loan-emi` |
 | Markup Pricing | `/tools/markup` |
 | Modified Internal Rate of Return | `/tools/sheet-mirr` |
@@ -375,6 +379,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Random Name Picker | `/tools/random-picker` |
 | Random Number Generator | `/tools/random-number` |
 | Reading Time | `/tools/read-time` |
+| Recall Practice | `/tools/recall-practice` |
 | Recipe Portion Scaler | `/tools/recipe` |
 | Résumé Keyword Evidence | `/tools/resume-keyword-evidence` |
 | Road Trip Fuel Cost | `/tools/fuel-cost` |

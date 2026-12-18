@@ -1,0 +1,18 @@
+.workspace { display:grid; gap:18px; min-width:0; padding:clamp(12px,3vw,24px); }
+.workspace h2 { margin:0 0 8px; }
+.workspace textarea { font-family:ui-monospace,monospace; resize:vertical; }
+.workspace p { line-height:1.5; }
+.controls { display:flex; gap:8px; flex-wrap:wrap; margin-block:10px; }
+.controls button { min-height:44px; }
+.fields,.metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:10px; margin-block:10px; }
+.workspace details { margin-top:10px; overflow-wrap:anywhere; }
+.workspace summary { cursor:pointer; min-height:36px; }
+.report { min-width:0; }
+.metrics div { border:1px solid var(--line); padding:8px 10px; border-radius:10px; min-width:0; }
+.metrics dt { font-weight:750; }
+.metrics dd { margin:4px 0 0; overflow-wrap:anywhere; }
+.results { max-width:100%; overflow:auto; padding-bottom:4px; }
+.results table { border-collapse:collapse; width:100%; }
+.results :is(th,td) { border-bottom:1px solid var(--line); text-align:left; padding:8px 5px; white-space:nowrap; }
+.results caption { font-weight:750; text-align:left; padding-block:8px; }
+.results small { color:var(--muted); }

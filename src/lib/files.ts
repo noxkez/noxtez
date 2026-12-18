@@ -163,7 +163,7 @@ export async function detectFile(file: File): Promise<Format | null> {
 export function compatibleTools(list: Tool[], format: Format, bytes: number) {
   return list.filter(tool => tool.formats?.includes(format) && tool.maxBytes >= bytes);
 }
-const regionalCsvTools=new Set(["csv-append","csv-split","csv-delimiters","sales-analysis"]);
+const regionalCsvTools=new Set(["csv-append","csv-split","csv-delimiters","sales-analysis","lead-follow-up"]);
 export function supportsInspectedFile(tool:Tool, file:File, inspected:FileInspection){
   if(!inspected.format||file.size>tool.maxBytes||!tool.formats?.includes(inspected.format))return false;
   if(inspected.format!=="CSV"||inspected.delimiter===",")return true;

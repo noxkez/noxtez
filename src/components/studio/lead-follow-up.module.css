@@ -1,0 +1,11 @@
+.planner,.panel{display:grid;gap:.9rem;min-width:0}
+.planner h2,.planner p,.rows{margin:0}
+.planner p,.row small{font-size:.9rem;line-height:1.55;color:var(--muted)}
+.panel{padding:1rem;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.7rem}
+.fields label,.fields select,.fields input{min-width:0;width:100%;max-width:100%}
+.views{display:flex;flex-wrap:wrap;gap:.55rem}
+.views button,.row button{min-height:44px;max-width:100%;white-space:normal}
+.rows{display:grid;gap:.6rem;padding:0;list-style:none}
+.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:.75rem;min-width:0}
+.row div{display:grid;gap:.2rem;min-width:0;overflow-wrap:anywhere}

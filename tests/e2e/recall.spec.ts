@@ -1,0 +1,31 @@
+import {expect,test} from "@playwright/test";
+import {readFile} from "node:fs/promises";
+
+test("import authored TSV, grade exact answers, reveal and retry missed cards on mobile",async({page})=>{
+  await page.setViewportSize({width:360,height:844});
+  await page.goto("/tools/recall-practice");
+  await expect(page.getByRole("heading",{name:"Recall Practice",exact:true})).toBeVisible();
+  const picker=page.getByLabel("Open a UTF-8 TSV or TXT deck",{exact:true});
+  await expect(picker).toBeEnabled();
+  await picker.setInputFiles({name:"practice.tsv",mimeType:"text/tab-separated-values",buffer:Buffer.from("What does SQL stand for?\tStructured Query Language\nWhich unit equals 1,000 meters?\tkilometer | kilometre")});
+  await expect(page.getByRole("textbox",{name:"Your cards",exact:true})).toHaveValue(/Structured Query Language/);
+  await page.getByRole("button",{name:"Start practice",exact:true}).click();
+  const studio=page.locator(".visual-studio");
+  await studio.getByRole("textbox",{name:"Your answer",exact:true}).fill("structured    query language");
+  await studio.getByRole("button",{name:"Check answer",exact:true}).click();
+  await expect(studio.getByRole("status")).toContainText("Correct.");
+  await studio.getByRole("button",{name:"Next card",exact:true}).click();
+  await studio.getByRole("button",{name:"Reveal answer",exact:true}).click();
+  await expect(studio.getByRole("status")).toContainText("Revealed.");
+  await studio.getByRole("button",{name:"See results",exact:true}).click();
+  await expect(studio.getByRole("status")).toContainText("1 correct out of 2");
+  const download=page.waitForEvent("download");
+  await studio.getByRole("button",{name:"Download results CSV",exact:true}).click();
+  const file=await download;
+  expect(file.suggestedFilename()).toBe("recall-results.csv");
+  expect(await readFile(await file.path(),"utf8")).toContain(',,kilometer | kilometre,revealed');
+  await studio.getByRole("button",{name:"Practice missed cards",exact:true}).click();
+  await expect(studio.getByText("Card 1 of 1")).toBeVisible();
+  await expect(studio.getByRole("heading",{name:/Which unit equals/})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

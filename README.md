@@ -1,6 +1,6 @@
 # Noxtez
 
-A Next.js and TypeScript workspace with [1,015 registered tools](TOOL_INVENTORY.md) in 17 categories, public community rooms, sponsor placements, an owner dashboard, and Tez tool guidance.
+A Next.js and TypeScript workspace with [1,020 registered tools](TOOL_INVENTORY.md) in 17 categories, public community rooms, sponsor placements, an owner dashboard, and Tez tool guidance.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ Use **/owner**. For the local preview, run **pnpm owner:pair** in a private inte
 
 ## New workflows
 
-See the [browser-local workflow tools](WORKFLOWS.md) for sales analysis, invoice review, regional voice preview, career practice, prompt evaluation and subtitles.
+See the [browser-local workflow tools](WORKFLOWS.md) for sales analysis, invoice OCR, follow-up queues, regional language tools, career and recall practice, AI log analysis and clips.
 
 Open **/workflows/csv** from the Data & Spreadsheets category to find local CSV pivot/unpivot, schema validation, reconciliation, splitting, header-aligned append, and delimiter conversion. Split and append support up to 4 MB per file; append supports up to 12 files and 8 MB total.
 
