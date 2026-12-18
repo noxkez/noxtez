@@ -9,7 +9,7 @@ const maxDraftFileBytes=25_000_000;
 const maxDraftFiles=12;
 const maxFileAge=12*60*60*1000;
 type TextDraft={text:string;values:Record<string,string>};
-type FileDraft={key:string;tool:string;time:number;files:File[];revision?:string};
+type FileDraft={key:string;tool:string;time:number;files:File[];revision?:string;consent?:"tab"};
 
 export function readTextDraft(id:string):TextDraft|null {
   try {
@@ -74,14 +74,19 @@ function accessFileDrafts<T>(mode:IDBTransactionMode,op:(store:IDBObjectStore,do
   });
 }
 export async function restoreWorkspaceFileDraft(tool:string):Promise<FileDraft|undefined>{
-  const key=mayKeepFiles()?tab(false):null;
+  const key=tab(false);
   if(!key)return undefined;
   try {
-    const result=await accessFileDrafts<FileDraft|undefined>("readonly",(store,done)=>{
+    const result=await accessFileDrafts<FileDraft|undefined>("readwrite",(store,done)=>{
       const request=store.get(key);
-      request.onsuccess=()=>done(request.result as FileDraft|undefined);
+      request.onsuccess=()=>{
+        const found=request.result as FileDraft|undefined;
+        const age=found?Date.now()-found.time:0;
+        if(found&&(!Number.isFinite(age)||age<0||age>=maxFileAge)){store.delete(key);done(undefined);return;}
+        done(found);
+      };
     });
-    return mayKeepFiles()&&result?.tool===tool&&Date.now()-result.time<maxFileAge&&
+    return result?.tool===tool&&(result.consent==="tab"||mayKeepFiles())&&Date.now()-result.time<maxFileAge&&
       Array.isArray(result.files)&&result.files.length<=maxDraftFiles&&result.files.every(f=>f instanceof File)&&
       result.files.reduce((sum,file)=>sum+file.size,0)<=maxDraftFileBytes?result:undefined;
   }catch{return undefined;}
@@ -89,8 +94,9 @@ export async function restoreWorkspaceFileDraft(tool:string):Promise<FileDraft|u
 export async function restoreWorkspaceFiles(tool:string):Promise<File[]>{
   return (await restoreWorkspaceFileDraft(tool))?.files??[];
 }
-export async function saveWorkspaceFiles(tool:string,files:File[]):Promise<string|undefined>{
-  const key=tab(!!files.length&&mayKeepFiles());
+export async function saveWorkspaceFiles(tool:string,files:File[],consent?:"tab"):Promise<string|undefined>{
+  const allowed=()=>consent==="tab"||mayKeepFiles();
+  const key=tab(!!files.length&&allowed());
   if(!key)return;
   try {
     return await accessFileDrafts<string|undefined>("readwrite",(store,done)=>{
@@ -98,7 +104,7 @@ export async function saveWorkspaceFiles(tool:string,files:File[]):Promise<strin
       all.onsuccess=()=>{
         const time=Date.now();
         const entries=(all.result as FileDraft[]).sort((a,b)=>b.time-a.time);
-        if(!files.length || !mayKeepFiles() || files.length>maxDraftFiles ||
+        if(!files.length || !allowed() || files.length>(consent==="tab"?1:maxDraftFiles) ||
           files.reduce((sum,file)=>sum+file.size,0)>maxDraftFileBytes){
           if(entries.some(entry=>entry.key===key&&entry.tool===tool))store.delete(key);
           done(undefined);return;
@@ -108,10 +114,22 @@ export async function saveWorkspaceFiles(tool:string,files:File[]):Promise<strin
           if(i>=maxFileDrafts-1 || time-entry.time>=maxFileAge)store.delete(entry.key);
         }
         const revision=crypto.randomUUID();
-        store.put({key,tool,time,files,revision} satisfies FileDraft);done(revision);
+        store.put({key,tool,time,files,revision,...(consent?{consent}:{})} satisfies FileDraft);done(revision);
       };
     });
   } catch{/* Do not prevent processing if the browser declines file storage. */}
+}
+export async function forgetWorkspaceFileDraft(tool:string,revision:string):Promise<void>{
+  const key=tab(false);
+  if(!key)return;
+  await accessFileDrafts<void>("readwrite",(store,done)=>{
+    const request=store.get(key);
+    request.onsuccess=()=>{
+      const found=request.result as FileDraft|undefined;
+      if(found?.tool===tool&&found.revision===revision)store.delete(key);
+      done(undefined);
+    };
+  });
 }
 export async function clearWorkspaceFiles():Promise<void>{
   if(!("indexedDB" in window))return;
