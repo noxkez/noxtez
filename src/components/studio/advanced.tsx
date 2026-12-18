@@ -3,9 +3,10 @@ import { useEffect, useState, useRef, type PointerEvent } from "react";
 import type { PDFDocumentProxy, PageViewport } from "pdfjs-dist";
 import { PDFDocument } from "pdf-lib";
 import { apply, listItems, type Action, type Item, type Point } from "./pdf-actions";
+import { bounds, composeAdded, hitObject, moveObject, objectLabel, type AddedObject, type EditorSnapshot } from "./pdf-object-layer";
 import { textLayer, type Run } from "./pdf-text";
 import { save, Color, Range, errorText, type EditorProps } from "./common";
-import { Download, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Download, Undo2, Redo2, ZoomIn, ZoomOut } from "lucide-react";
 const modes: Record<string, string> = {
   "pdf-editor": "Add text",
   "pdf-text-editor": "Edit text",
@@ -18,6 +19,7 @@ const modes: Record<string, string> = {
   "pdf-ocr": "OCR",
 };
 const tools = [
+  "Select objects",
   "Add text",
   "Edit text",
   "Check",
@@ -37,11 +39,13 @@ const tools = [
 ];
 const initial = (k: string) => (k === "Highlight" ? "#ffcc00" : "#5b34bd");
 const labels: Record<string, string> = {
+  "Edit text": "Edit original text",
   StrikeOut: "Strikethrough",
   Image: "Image or logo",
   OCR: "Searchable PDF",
 };
 const directions: Record<string, string> = {
+  "Select objects": "Select or drag something you added in this session. Use the move buttons for precise changes.",
   "Edit text":
     "Tap a text object or choose one below. Replacement uses its current font and position. Check the result for overflow.",
   "Add text": "Tap a baseline on the page to place your text.",
@@ -63,8 +67,18 @@ export default function Advanced({ id, files }: EditorProps) {
   const [page, go] = useState(0),
     [pages, total] = useState(0),
     [zoom, scale] = useState(1);
-  const [bytes, load] = useState<DocBytes>(),
-    [history, track] = useState<DocBytes[]>([]);
+  const [model, setModel] = useState<EditorSnapshot>(),
+    [history, track] = useState<EditorSnapshot[]>([]),
+    [future, redoHistory] = useState<EditorSnapshot[]>([]);
+  const bytes = model?.bytes;
+  const [readyOutput,setReadyOutput] = useState<{snapshot:EditorSnapshot;bytes:DocBytes}>();
+  const cache = useRef<{snapshot:EditorSnapshot;bytes:DocBytes}>(null);
+  const nextId = useRef(1);
+  const [markId, selectMark] = useState(-1);
+  const [markValue, editMarkValue] = useState("");
+  const moveDraft = useRef<{id:number; start:Point}>(null);
+  const pageObjects = model?.objects.filter(entry=>entry.page===page) ?? [];
+  const selectedMark = pageObjects.find(entry=>entry.id===markId);
   const [choice, choose] = useState(-1),
     [value, write] = useState(id === "pdf-editor" ? "Approved" : ""),
     [picture, image] = useState("");
@@ -79,6 +93,7 @@ export default function Advanced({ id, files }: EditorProps) {
   const draft = useRef<Point[]>([]),
     base = useRef<HTMLCanvasElement | null>(null),
     abort = useRef<AbortController | null>(null);
+  const selecting = mode === "Select objects";
   const direct = mode === "Edit text",
     book = mode === "Bookmarks",
     url = mode === "Web link",
@@ -90,7 +105,9 @@ export default function Advanced({ id, files }: EditorProps) {
     void files[0]
       .arrayBuffer()
       .then((b) => {
-        if (!controller.signal.aborted) load(new Uint8Array(b));
+        if (!controller.signal.aborted) {
+          setModel({bytes:new Uint8Array(b),objects:[]});track([]);redoHistory([]);selectMark(-1);nextId.current=1;
+        }
       })
       .catch(() => {
         warn("Could not read the file.");
@@ -99,10 +116,12 @@ export default function Advanced({ id, files }: EditorProps) {
     return () => controller.abort();
   }, [files]);
   useEffect(() => {
-    if (!bytes) return;
+    if (!bytes || !model) return;
+    const snapshot = model;
     let closed = false,
       task: import("pdfjs-dist").PDFDocumentLoadingTask | undefined;
     view.current = null;
+    setReadyOutput(undefined);
     draft.current = [];
     base.current = null;
     choose(-1);
@@ -117,7 +136,9 @@ export default function Advanced({ id, files }: EditorProps) {
         "pdfjs-dist/build/pdf.worker.min.mjs",
         import.meta.url,
       ).toString();
-      task = engine.getDocument({ data: bytes.slice(), useSystemFonts: true, useWasm: false });
+      const prepared = cache.current?.snapshot === snapshot ? cache.current.bytes : await composeAdded(snapshot);
+      if (closed) return;
+      task = engine.getDocument({ data: prepared.slice(), useSystemFonts: true, useWasm: false });
       const doc = await task.promise;
       if (closed) return;
       if (doc.numPages > 80) throw Error("Open a document with up to 80 pages.");
@@ -163,6 +184,7 @@ export default function Advanced({ id, files }: EditorProps) {
         const doc = await PDFDocument.load(bytes);
         if (!closed) list(listItems(doc, page, book));
       }
+      if (!closed) setReadyOutput({snapshot,bytes:prepared});
     })()
       .catch((e) => {
         if (!closed) warn(errorText(e));
@@ -175,13 +197,16 @@ export default function Advanced({ id, files }: EditorProps) {
       pdf.current = null;
       void task?.destroy();
     };
-  }, [bytes, page, direct, book, url]);
+  }, [model, bytes, page, direct, book, url]);
   useEffect(() => {
     const c = canvas.current,
       v = view.current;
     if (!c || !v || !base.current) return;
     const ctx = c.getContext("2d")!;
     ctx.drawImage(base.current, 0, 0);
+    if (selecting && selectedMark) {
+      highlightMark(ctx,c,selectedMark);
+    }
     if (!direct) return;
     for (const run of runs) {
       const [x, y] = v.convertToViewportPoint(run.bounds[0], run.bounds[1]),
@@ -190,7 +215,44 @@ export default function Advanced({ id, files }: EditorProps) {
       ctx.lineWidth = run.id === choice ? 3 : 1;
       ctx.strokeRect(x, y, r - x, t - y);
     }
-  }, [direct, choice, runs]);
+  }, [direct, choice, runs, selecting, selectedMark, busy]);
+  function highlightMark(ctx:CanvasRenderingContext2D,c:HTMLCanvasElement,mark:AddedObject){
+    const [l,t,r,b]=bounds(mark);
+    ctx.save();ctx.strokeStyle="#7532ea";ctx.lineWidth=3;ctx.setLineDash([7,3]);
+    ctx.strokeRect(l*c.width-5,t*c.height-5,(r-l)*c.width+10,(b-t)*c.height+10);ctx.restore();
+  }
+  function focusMark(obj?:AddedObject){
+    selectMark(obj?.id ?? -1);editMarkValue(obj?.action.value ?? "");
+  }
+  function remember(next:EditorSnapshot){
+    if(!model)return;
+    track(previous=>{
+      const steps=[...previous,model].slice(-8);
+      const weight=()=>[...new Set(steps.map(step=>step.bytes))].reduce((total,b)=>total+b.length,0)+
+        [...new Set(steps.flatMap(step=>step.objects.map(item=>item.action.picture).filter(Boolean)))].reduce((total,p)=>total+(p?.length??0),0);
+      while(steps.length>1 && weight()>70_000_000)steps.shift();return steps;
+    });
+    redoHistory([]);setModel(next);
+  }
+  async function stageObjects(objects:AddedObject[],message:string){
+    if(!model)return;
+    if(objects.length>150)throw Error("This session supports up to 150 added objects.");
+    if(objects.reduce((total,item)=>total+(item.action.picture?.length??0),0)>35_000_000)
+      throw Error("These images are too large for one editing session.");
+    const next={...model, objects};
+    const rendered=await composeAdded(next);
+    if(rendered.length>75_000_000)throw Error("This edit exceeds the 75 MB output limit.");
+    cache.current={snapshot:next,bytes:rendered};remember(next);say(message);
+  }
+  async function reviseMark(replacement:AddedObject|undefined,mark:AddedObject|undefined=selectedMark){
+    if(!mark||busy||!model)return;
+    working("Applying change…");warn("");
+    try{
+      const next=model.objects.flatMap(obj=>obj.id!==mark.id?[obj]:replacement?[replacement]:[]);
+      await stageObjects(next,replacement?"Object updated.":"Object removed.");focusMark(replacement);
+    }catch(error){warn(errorText(error));}
+    finally{working("");}
+  }
   function switchMode(k: string) {
     select(k);
     choose(-1);
@@ -199,6 +261,8 @@ export default function Advanced({ id, files }: EditorProps) {
     say("");
     tint(initial(k));
     draft.current = [];
+    moveDraft.current = null;
+    if(k!=="Select objects") focusMark(undefined);
   }
   function selectItem(index: number) {
     choose(index);
@@ -209,13 +273,18 @@ export default function Advanced({ id, files }: EditorProps) {
     );
   }
   async function commit(command: Action["command"], points: Point[] = []) {
-    if (!bytes || !pdf.current || !view.current || busy) return;
+    if (!bytes || !model || !pdf.current || !view.current || busy) return;
     const v = view.current,
       documentProxy = pdf.current;
     working("Applying change…");
     warn("");
     say("");
     try {
+      if(!direct&&!book&&!url&&!ocr){
+        const entry:AddedObject={id:nextId.current++,page,geometry:v,action:{kind:mode,points,value,ink,index:-1,command:"add",size,picture:mode==="Image"?picture:undefined}};
+        await stageObjects([...model.objects,entry],"Object added. Use Select objects to change it.");
+        return;
+      }
       let changed: DocBytes,
         message = "";
       if (direct) {
@@ -237,13 +306,10 @@ export default function Advanced({ id, files }: EditorProps) {
           await apply(doc, page, v, { kind: mode, points, value, ink, index: choice, command, size, picture });
         changed = await doc.save();
       }
-      if (changed.length > 75_000_000) throw Error("This edit exceeds the 75 MB output limit.");
-      track((prev) => {
-        const next = [...prev, bytes].slice(-8);
-        while (next.length > 1 && next.reduce((n, x) => n + x.length, 0) > 70_000_000) next.shift();
-        return next;
-      });
-      load(changed);
+      const next = {...model, bytes:changed};
+      const rendered=await composeAdded(next);
+      if (rendered.length > 75_000_000) throw Error("This edit exceeds the 75 MB output limit.");
+      cache.current={snapshot:next,bytes:rendered};remember(next);
       say(message || "Change applied. Download to save your copy.");
       if (book || url) write("");
     } catch (e) {
@@ -278,6 +344,24 @@ export default function Advanced({ id, files }: EditorProps) {
       rect = c.getBoundingClientRect(),
       clamp = (a: number) => Math.min(1, Math.max(0, a));
     const p: Point = [clamp((e.clientX - rect.left) / rect.width), clamp((e.clientY - rect.top) / rect.height)];
+    if (selecting) {
+      const ctx=c.getContext("2d")!;
+      if(e.type==="pointerdown"){
+        const match=hitObject(pageObjects,p);focusMark(match);
+        if(match){c.setPointerCapture(e.pointerId);moveDraft.current={id:match.id,start:p};}
+      }else if(moveDraft.current && c.hasPointerCapture(e.pointerId)){
+        const d=moveDraft.current, mark=pageObjects.find(obj=>obj.id===d.id);
+        if(!mark)return;
+        const dx=p[0]-d.start[0],dy=p[1]-d.start[1],moved=moveObject(mark,dx,dy);
+        ctx.drawImage(base.current,0,0);
+        highlightMark(ctx,c,e.type==="pointercancel"?mark:moved);
+        if(e.type==="pointerup"||e.type==="pointercancel"){
+          c.releasePointerCapture(e.pointerId);moveDraft.current=null;
+          if(e.type==="pointerup"&&Math.hypot(dx,dy)>.002)void reviseMark(moved,mark);
+        }
+      }
+      return;
+    }
     if (e.type === "pointerdown") {
       if (direct) {
         const [x, y] = view.current.convertToPdfPoint(p[0] * c.width, p[1] * c.height);
@@ -327,6 +411,7 @@ export default function Advanced({ id, files }: EditorProps) {
     ctx.restore();
   }
   const locked = !!busy || !pages;
+  const downloadBytes = readyOutput?.snapshot === model ? readyOutput?.bytes : undefined;
   const entries = direct ? runs.map((r) => ({ index: r.id, label: r.text, level: 0 })) : items;
   return (
     <div className="pdf-editor lab" aria-busy={!!busy}>
@@ -352,7 +437,7 @@ export default function Advanced({ id, files }: EditorProps) {
           disabled={locked}
           onChange={(e) => {
             go(+e.target.value);
-            say("");
+            say("");focusMark(undefined);
           }}
         >
           {Array.from({ length: pages }, (_, i) => (
@@ -381,19 +466,25 @@ export default function Advanced({ id, files }: EditorProps) {
           className="button button-outline"
           disabled={locked || !history.length}
           onClick={() => {
-            load(history.at(-1));
-            track(history.slice(0, -1));
-            say("Change undone.");
+            if(!model||!history.length)return;
+            redoHistory([model,...future]);setModel(history.at(-1));track(history.slice(0,-1));
+            say("Change undone.");focusMark(undefined);
           }}
         >
           <Undo2 size={16} />
           Undo
         </button>
+        <button className="button button-outline" disabled={locked || !future.length}
+          onClick={()=>{
+            if(!model||!future.length)return;
+            track([...history,model]);setModel(future[0]);redoHistory(future.slice(1));
+            say("Change restored.");focusMark(undefined);
+          }}><Redo2 size={16}/>Redo</button>
         <button
           className="button button-primary"
-          disabled={locked || !bytes || !history.length}
+          disabled={locked || !downloadBytes}
           onClick={() => {
-            if (bytes) save("edited.pdf", new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
+            if (downloadBytes) save("edited.pdf", new Blob([new Uint8Array(downloadBytes)], { type: "application/pdf" }));
           }}
         >
           <Download size={16} />
@@ -426,6 +517,30 @@ export default function Advanced({ id, files }: EditorProps) {
         </div>
         <fieldset disabled={locked} className="lab">
           <strong>{labels[mode] ?? mode}</strong>
+          {selecting && <>
+            <label className="field"><span>Added objects on this page</span>
+              <select value={markId} onChange={e=>focusMark(pageObjects.find(obj=>obj.id===+e.target.value))}>
+                <option value={-1}>Choose an object</option>
+                {pageObjects.map(obj=><option key={obj.id} value={obj.id}>{objectLabel(obj)}</option>)}
+              </select>
+            </label>
+            {!pageObjects.length&&<p>No added objects on this page yet.</p>}
+            {selectedMark&&<>
+              {["Add text","Note"].includes(selectedMark.action.kind)&&<>
+                <label className="field"><span>{selectedMark.action.kind==="Note"?"Edit comment":"Edit added text"}</span>
+                  <input value={markValue} maxLength={2000} onChange={e=>editMarkValue(e.target.value)}/>
+                </label>
+                <button type="button" className="button button-primary" onClick={()=>void reviseMark({...selectedMark,action:{...selectedMark.action,value:markValue}})}>
+                  Save object text
+                </button>
+              </>}
+              <div className="visual-row">
+                {([[0,-.01,"up"],[-.01,0,"left"],[.01,0,"right"],[0,.01,"down"]] as const).map(([dx,dy,direction])=>
+                  <button type="button" key={direction} className="button button-outline" onClick={()=>void reviseMark(moveObject(selectedMark,dx,dy))}>Move {direction}</button>)}
+              </div>
+              <button type="button" className="button button-outline" onClick={()=>void reviseMark(undefined)}>Delete object</button>
+            </>}
+          </>}
           {(book || url || direct) && (
             <label className="field">
               {direct ? "Text on page" : book ? "Document outline" : "Links on this page"}
@@ -485,7 +600,7 @@ export default function Advanced({ id, files }: EditorProps) {
               onChange={setSize}
             />
           ) : null}
-          {!book && !direct && !ocr && !["Image", "Whiteout", "Note"].includes(mode) && (
+          {!book && !direct && !ocr && !["Image", "Whiteout", "Note", "Select objects"].includes(mode) && (
             <Color name="Color" value={ink} onChange={tint} />
           )}
           {book && choice < 0 && (

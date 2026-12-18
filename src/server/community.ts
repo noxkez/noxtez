@@ -1,7 +1,8 @@
 import type { Database } from "./db";
 import { HttpError,bigint,slug,string,uuid } from "./http";
 import type { Profile } from "./auth";
-import { avatarColors,reactionOptions } from "@/lib/community-public";
+import { reactionOptions } from "@/lib/community-public";
+import { profileColor,publicAvatarSql } from "./profile-avatar";
 
 export type Room = { slug:string;title:string;description:string;active:boolean };
 export type Reaction = { emoji:string;count:number;mine:boolean };
@@ -19,12 +20,11 @@ export async function roomVersion(db:Database,room:string) {
 }
 const bump = (db:Database,room:string) => db.query("UPDATE noxtez.rooms SET version=version+1 WHERE slug=$1",[room]);
 const bumpAll = (db:Database) => db.query("UPDATE noxtez.rooms SET version=version+1 WHERE active");
-const publicAvatar = "CASE WHEN p.avatar LIKE 'data:image/jpeg;base64,%' THEN 'photo' ELSE p.avatar END";
 
 export async function messages(db:Database,room:string,profileId:string|null,before:string|null,search:string) {
   await roomVersion(db,room);
   const rows = await db.query<Message>(
-    "SELECT m.id::text,m.body,m.created_at::text,m.author_id,p.username,p.display_name," + publicAvatar + " AS avatar, r.id::text AS reply_id,left(r.body,140) AS reply_body,r.display_name AS reply_name, " +
+    "SELECT m.id::text,m.body,m.created_at::text,m.author_id,p.username,p.display_name," + publicAvatarSql + " AS avatar, r.id::text AS reply_id,left(r.body,140) AS reply_body,r.display_name AS reply_name, " +
     "COALESCE((SELECT jsonb_agg(jsonb_build_object('emoji',e.emoji,'count',e.count,'mine',e.mine) ORDER BY e.emoji) FROM (" +
     "SELECT x.emoji,count(*)::int AS count,bool_or(x.profile_id=$2::uuid) AS mine FROM noxtez.reactions x " +
     "JOIN noxtez.profiles xp ON xp.id=x.profile_id AND NOT xp.suspended WHERE x.message_id=m.id AND NOT EXISTS " +
@@ -38,23 +38,17 @@ export async function messages(db:Database,room:string,profileId:string|null,bef
   return { messages:rows.slice(0,30).reverse(),before:rows.length > 30 ? rows[29].id : null };
 }
 
-function avatar(value:unknown) {
-  const input = string(value ?? "violet","Avatar",1,44_100);
-  if (avatarColors.includes(input)) return input;
-  if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/u.test(input)) throw new HttpError(400,"Select a valid generated color or JPEG profile picture.");
-  const bytes = Buffer.from(input.slice(23),"base64");
-  if (bytes.length < 4 || bytes.length > 32_000 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) throw new HttpError(400,"The profile picture is not an accepted JPEG.");
-  return input;
-}
 function checkedUsername(data:Record<string,unknown>){
-  const username = string(data.username,"Username",3,24).toLowerCase();
-  if (!/^[a-z][a-z0-9_]+$/u.test(username) || /^(?:admin|administrator|moderator|mod|support|owner|staff|system|noxtez|tez|official)(?:_|\d|$)/iu.test(username)) throw new HttpError(400,"Choose an available, nonreserved username with lowercase letters, digits or underscores.");
+  const entered = string(data.username,"Username",3,24);
+  if (!/^[A-Za-z][A-Za-z0-9_]{2,23}$/u.test(entered)) throw new HttpError(400,"Use 3 to 24 letters, digits, or underscores, starting with a letter.");
+  const username = entered.toLowerCase();
+  if (/^(?:admin|administrator|moderator|mod|support|owner|staff|system|noxtez|tez|official)(?:_|\d|$)/iu.test(username)) throw new HttpError(400,"Choose an available, nonreserved username with lowercase letters, digits or underscores.");
   return username;
 }
 export async function createProfile(db:Database,profileId:string,data:Record<string,unknown>) {
   const username=checkedUsername(data);
   const name = string(data.display_name ?? username,"Display name",1,48);
-  const picture = avatar(data.avatar);
+  const picture = profileColor(data.avatar);
   const [profile] = await db.query<Profile>("INSERT INTO noxtez.profiles(id,username,display_name,avatar,bio) VALUES($1,$2,$3,$4,$5) ON CONFLICT(username) DO NOTHING RETURNING id,username,display_name,bio,avatar,suspended",[profileId,username,name,picture,string(data.bio??"","Bio",0,180)]);
   if (!profile) throw new HttpError(409,"That username is already taken.");
   return profile;
@@ -73,7 +67,7 @@ export async function editProfile(db:Database,profile:Profile,data:Record<string
     }
     const [updated] = await tx.query<Profile>(
       "UPDATE noxtez.profiles SET display_name=$2,bio=$3,avatar=$4 WHERE id=$1 AND NOT suspended RETURNING id,username,display_name,bio,avatar,suspended",
-      [profile.id,string(data.display_name,"Display name",1,48),string(data.bio,"Bio",0,180),avatar(data.avatar)]);
+      [profile.id,string(data.display_name,"Display name",1,48),string(data.bio,"Bio",0,180),profileColor(data.avatar)]);
     if (!updated) throw new HttpError(403,"This identity cannot be edited.");
     await bumpAll(tx);
     return updated;
@@ -134,7 +128,7 @@ export async function communityAction(db:Database,profile:Profile,data:Record<st
   });
 }
 export async function publicProfile(db:Database,username:string) {
-  const [profile] = await db.query<Omit<Profile,"suspended">>("SELECT p.id,p.username,p.display_name,p.bio," + publicAvatar + " AS avatar FROM noxtez.profiles p WHERE p.username=$1 AND NOT p.suspended",[username]);
+  const [profile] = await db.query<Omit<Profile,"suspended">>("SELECT p.id,p.username,p.display_name,p.bio," + publicAvatarSql + " AS avatar FROM noxtez.profiles p WHERE p.username=$1 AND NOT p.suspended",[username]);
   return profile;
 }
 export async function blockList(db:Database,id:string) {

@@ -118,7 +118,7 @@ function bookmarks(doc: PDFDocument, page: number, a: Action) {
   }
   root.set(key("Count"), PDFNumber.of(count.get(root) ?? 0));
 }
-export async function apply(doc: PDFDocument, page: number, view: PageViewport, a: Action) {
+export async function apply(doc: PDFDocument, page: number, view: Pick<PageViewport,"width"|"height"|"rotation"|"convertToPdfPoint">, a: Action) {
   const sheet = doc.getPage(page),
     ctx = doc.context;
   const toPdf = ([x, y]: Point) => {

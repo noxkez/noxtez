@@ -1,6 +1,6 @@
 # Noxtez
 
-A Next.js and TypeScript workspace with [1,000 registered tools](TOOL_INVENTORY.md) in 17 categories, public community rooms, sponsor placements, an owner dashboard, and Tez tool guidance.
+A Next.js and TypeScript workspace with [1,006 registered tools](TOOL_INVENTORY.md) in 17 categories, public community rooms, sponsor placements, an owner dashboard, and Tez tool guidance.
 
 ## Run locally
 
@@ -24,6 +24,8 @@ Public tools and Tez catalog guidance also work with the database disabled. The 
 Use **/owner**. For the local preview, run **pnpm owner:pair** in a private interactive terminal in the project folder. Scan the QR code with your authenticator, close the terminal, and enter the **OWNER_ACCESS_KEY** from your private **.env.local** along with the current six-digit code. Keep the QR and both configuration values private. Allow automatic time synchronization. A code expires every 30 seconds and each accepted code can be used once.
 
 ## New workflows
+
+Open **/workflows/csv** from the Data & Spreadsheets category to find local CSV pivot/unpivot, schema validation, reconciliation, splitting, header-aligned append, and delimiter conversion. Split and append support up to 4 MB per file; append supports up to 12 files and 8 MB total.
 
 See the [item-by-item checklist](REQUESTED_TOOLS.md) for requests 959–1007 and the ten additional developer tools. The unified PDF Editor keeps a working copy while you switch editing tools. Each edit changes that copy, with up to eight levels of undo subject to a memory limit. Download to keep the result.
 

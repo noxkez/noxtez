@@ -194,11 +194,14 @@ test("owner credential gate, catalog changes, sponsor campaign and aggregates",a
   await page.goto("/");
   await expect(page.locator(".ad-tile")).toHaveCount(5);
   await page.getByRole("link",{name:/Sponsor a slot/}).click();
-  await expect(page.getByLabel("Homepage slot")).toHaveValue("1");
-  await page.getByLabel("Contact email").fill("sponsor@example.org");
-  await page.getByLabel("Campaign details").fill("Sponsor the homepage in July");
-  await page.getByRole("button",{name:"Send inquiry"}).click();
-  await expect(page.getByText(/in the owner.s inbox/)).toBeVisible();
+  await expect(page).toHaveURL(/\/contact\?slot=1#sponsorship$/);
+  const sponsorship=page.getByRole("region",{name:"Sponsorship · Slot 01"});
+  await expect(sponsorship).toBeVisible();
+  await expect(sponsorship.getByRole("link",{name:"Community"})).toBeVisible();
+  await expect(sponsorship.getByRole("link",{name:"GitHub"})).toHaveAttribute("href","https://github.com/noxkez/noxtez");
+  await expect(sponsorship.getByRole("link",{name:"LinkedIn"})).toHaveAttribute("href","https://www.linkedin.com/company/example");
+  await expect(sponsorship.getByRole("link",{name:"sponsors@example.test"})).toHaveAttribute("href",/^mailto:sponsors@example[.]test[?]subject=.*slot%2001$/);
+  await expect(page.getByRole("button",{name:"Send inquiry"})).toHaveCount(0);
   await page.goto("/owner");
   await page.getByLabel("Owner access key").fill("noxtez-test-only-owner-access-key-example-123!");
   await page.getByLabel("Authenticator code").fill(totpAt("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",Math.floor(Date.now()/30_000)));
@@ -215,7 +218,6 @@ test("owner credential gate, catalog changes, sponsor campaign and aggregates",a
   await json.getByRole("button",{name:"Save",exact:true}).click();
   await expect.poll(async () => (await page.request.get("/tools/json-format")).status()).toBe(200);
   await page.getByRole("button",{name:"Sponsors",exact:true}).click();
-  await expect(page.getByText("Sponsor the homepage in July")).toBeVisible();
   await page.getByLabel("Homepage slots (0–24)").fill("3");
   await page.getByRole("button",{name:"Update slots"}).click();
   await expect.poll(async()=> (await (await page.request.get("/api/owner")).json()).homeSlots).toBe(3);
@@ -256,7 +258,9 @@ test("workspace fits representative mobile, tablet and desktop sizes",async ({pa
   for (const width of [320,375,390,768,1024,1440,1920]) {
     await page.setViewportSize({width,height:900});
     await page.goto("/");
-    await expect(page.getByRole("heading",{name:"Quick actions"})).toBeVisible();
+    const quickActions = page.getByRole("heading",{name:"Quick actions"});
+    if (width <= 640) await expect(quickActions).toBeHidden();
+    else await expect(quickActions).toBeVisible();
     if([390,1440].includes(width))await page.screenshot({path:"test-results/home-"+width+".png"});
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }

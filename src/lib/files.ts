@@ -30,7 +30,8 @@ export async function validateFiles(tool: Tool, files: File[]) {
   if (!files.length) throw new Error("Choose a file to continue.");
   if (files.length > (tool.maxFiles ?? 1)) throw new Error("This tool accepts up to " + (tool.maxFiles ?? 1) + " file(s).");
   if (files.some(file => !file.size || file.size > tool.maxBytes)) throw new Error("Each file must be nonempty and smaller than the stated size limit.");
-  if (files.reduce((total,file) => total + file.size, 0) > MAX_BATCH_BYTES) throw new Error("Keep the combined batch below 70 MB.");
+  const batchLimit = tool.maxInputBatchBytes ?? MAX_BATCH_BYTES;
+  if (files.reduce((total,file) => total + file.size, 0) > batchLimit) throw new Error("Keep the combined batch within " + fileSize(batchLimit) + ".");
   if (tool.formats) {
     for (const file of files) {
       const format = await detectFile(file);

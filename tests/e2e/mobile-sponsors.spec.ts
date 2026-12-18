@@ -1,8 +1,9 @@
 import {expect,test} from "@playwright/test";
 
-test("phone stacks ads while wide homepage keeps tools left and two sponsor columns right",async({page})=>{
-  for(const width of [390,1440]){
+test("sponsors follow the file drop on phones and tablets and sit to the right on laptops and desktops",async({page})=>{
+  for(const width of [390,768,1024,1280,1440]){
     const phone=width===390;
+    const stacked=width<1050;
     await page.setViewportSize({width,height:900});
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
@@ -22,16 +23,17 @@ test("phone stacks ads while wide homepage keeps tools left and two sponsor colu
     const categories=page.getByRole("region",{name:"Browse by category",exact:true});
     await expect(categories).toBeVisible();
     const catalogBox=(await categories.boundingBox())!;
-    if(phone){
+    if(stacked){
       expect(boardBox.y).toBeGreaterThanOrEqual(dropBox.y+dropBox.height);
       expect(catalogBox.y).toBeGreaterThanOrEqual(boardBox.y+boardBox.height);
-      await expect(categories.getByRole("link",{name:"Browse all tools",exact:true})).toHaveAttribute("href","/tools");
-      const grid=categories.locator(".category-grid");
-      expect(await grid.evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(" ").length)).toBe(2);
-      const card=grid.locator('a[href="/categories/pdf"]');
-      await expect(card.locator("svg")).toBeVisible();
-      const cards=await grid.locator("a.category-card").evaluateAll(links=>links.map(link=>({
-        href:link.getAttribute("href"), count:Number(link.querySelector("small")?.textContent?.match(/^\d+/)?.[0]??0),
+      if(phone){
+        await expect(categories.getByRole("link",{name:"Browse all tools",exact:true})).toHaveAttribute("href","/tools");
+        const grid=categories.locator(".category-grid");
+        expect(await grid.evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(" ").length)).toBe(2);
+        const card=grid.locator('a[href="/categories/pdf"]');
+        await expect(card.locator("svg")).toBeVisible();
+        const cards=await grid.locator("a.category-card").evaluateAll(links=>links.map(link=>({
+          href:link.getAttribute("href"), count:Number(link.querySelector("small")?.textContent?.match(/^\d+/)?.[0]??0),
       })));
       expect(cards.length).toBeGreaterThan(1);
       const count=cards.reduce((total,card)=>total+card.count,0);
@@ -45,6 +47,7 @@ test("phone stacks ads while wide homepage keeps tools left and two sponsor colu
       })));
       expect(cards).toEqual(enabled);
       await page.getByRole("button",{name:"Close navigation"}).click();
+      }
     }
     else{
       expect(boardBox.x).toBeGreaterThanOrEqual(dropBox.x+dropBox.width);
@@ -64,16 +67,16 @@ test("phone stacks ads while wide homepage keeps tools left and two sponsor colu
         })};
     });
     expect(layout.cards.length).toBe(5);
-    expect(layout.columns).toBe(phone?1:2);
+    expect(layout.columns).toBe(stacked?1:2);
     for(const [i,card] of layout.cards.entries()){
       expect(card.bottom-card.top).toBeGreaterThanOrEqual(68);
-      if(phone){
+      if(stacked){
         expect(Math.abs(card.left)).toBeLessThan(1);
         expect(Math.abs(card.width-layout.width)).toBeLessThan(1);
         if(i)expect(card.top).toBeGreaterThanOrEqual(layout.cards[i-1].bottom);
       }else{
         expect(card.width).toBeLessThan(layout.width/2);
-        expect(card.width).toBeGreaterThanOrEqual(200);
+        expect(card.width).toBeGreaterThanOrEqual(width>=1440?200:160);
         expect(card.bottom-card.top).toBeGreaterThanOrEqual(120);
         if(i%2===1){
           expect(card.left).toBeGreaterThan(layout.cards[i-1].left);

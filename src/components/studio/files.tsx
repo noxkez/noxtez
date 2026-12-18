@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
+import CsvFileBatch from "./csv-file-batch";
 import {parseCsv,encodeCsv} from "@/engine/csv";
 import {type EditorProps,save,errorText,saveCanvas} from "./common";
 
@@ -132,6 +133,7 @@ function Printable({id,files}:EditorProps){
  </form>;
 }
 export default function Files(props:EditorProps){
+ if(props.id==="csv-split"||props.id==="csv-append")return <CsvFileBatch {...props}/>;
  if(props.id.startsWith("zip-"))return <Archive {...props}/>;
  if(props.id.startsWith("csv-")||props.id==="chart-studio")return <Table {...props}/>;
  return <Printable {...props}/>;

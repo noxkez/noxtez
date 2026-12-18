@@ -9,7 +9,7 @@ Each connected community client currently polls a PostgreSQL room version from i
 | CDN and server | Page requests, static assets delivered, dynamic request CPU |
 | Database | Concurrent pool connections, chat writes, read amplification, retention and backups |
 | Community | Concurrent connected readers, fan-out, reconnect storms |
-| File storage | Community avatar size and retention; utility uploads stay local |
+| File storage | New profile photos and utility input files stay in the browser |
 | Inference | Provider request count, input and output tokens, negotiated rates |
 | Monitoring | Logs, traces, retention and incident response |
 

@@ -65,7 +65,7 @@ test("directory, about, sponsorship and tool pages fit small screens",async({pag
   for (const path of ["/about","/contact","/tools","/tools/pdf-merge","/tools/geo-area","/tools/barcode-ean13"]){
     await page.goto(path);
     await expect(page.locator("main h1")).toBeVisible();
-    if(path==="/tools")await expect(page.locator(".result-count")).toContainText("1000 tools");
+    if(path==="/tools")await expect(page.locator(".result-count")).toContainText("1006 tools");
     if(path==="/tools/barcode-ean13"){
       await page.getByRole("button",{name:"Use sample"}).click();
       await page.getByRole("button",{name:"Run tool"}).click();

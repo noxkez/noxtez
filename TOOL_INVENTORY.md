@@ -9,7 +9,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Design & Colors | 6 |
 | Audio & Video | 7 |
 | Developer & Code | 47 |
-| Data & Spreadsheets | 58 |
+| Data & Spreadsheets | 64 |
 | Text & Writing | 29 |
 | Security & Privacy | 5 |
 | Business & Finance | 49 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1000** |
+| **Total** | **1006** |
 
 ## PDF & Documents
 
@@ -161,6 +161,7 @@ This file lists each registered tool once. The public directory filters entries 
 | --- | --- |
 | All Conditions True | `/tools/sheet-and` |
 | Any Condition True | `/tools/sheet-or` |
+| Append CSV Files | `/tools/csv-append` |
 | Blank Cell Count | `/tools/sheet-countblank` |
 | Chart Maker | `/tools/chart-studio` |
 | Choose by Position | `/tools/sheet-choose` |
@@ -171,6 +172,10 @@ This file lists each registered tool once. The public directory filters entries 
 | Conditional Minimum | `/tools/sheet-minifs` |
 | Conditional Sum | `/tools/sheet-sumif` |
 | Conditional Value Selector | `/tools/sheet-if` |
+| CSV Delimiter Converter | `/tools/csv-delimiters` |
+| CSV Pivot & Unpivot | `/tools/csv-reshape` |
+| CSV Reconciliation | `/tools/csv-reconciliation` |
+| CSV Schema Validator | `/tools/csv-schema` |
 | CSV Studio | `/tools/csv-studio` |
 | CSV Summary | `/tools/csv-summary` |
 | CSV to JSON | `/tools/csv-to-json` |
@@ -211,6 +216,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Select Matrix Columns | `/tools/sheet-choosecols` |
 | Select Matrix Rows | `/tools/sheet-chooserows` |
 | Sort a Matrix | `/tools/sheet-sort` |
+| Split CSV | `/tools/csv-split` |
 | Spreadsheet Subtotal | `/tools/sheet-subtotal` |
 | Stack Tables Vertically | `/tools/sheet-vstack` |
 | Transpose a Table | `/tools/sheet-transpose` |

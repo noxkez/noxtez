@@ -156,3 +156,33 @@ test("all code tools run on their own samples", async ({ page }) => {
     await expect(s.locator(".answer"), item.id).not.toBeEmpty();
   }
 });
+
+test("session objects can be selected, edited, moved, deleted and restored without modifying the source", async ({ page }) => {
+  const s = await open(page, "pdf-editor");
+  const mode = s.getByLabel("Editing tool");
+  await mode.selectOption("Note");
+  await s.getByLabel("Comment").fill("Initial note");
+  const canvas = s.getByLabel("PDF page preview");
+  await canvas.click({position:{x:50,y:70}});
+  const first = (await exported(page)).getPage(0).node.Annots()!.lookup(0,PDFDict);
+  await mode.selectOption("Select objects");
+  await s.getByLabel("Added objects on this page").selectOption({label:"Note: Initial note #1"});
+  await s.getByLabel("Edit comment").fill("Revised note");
+  await s.getByRole("button",{name:"Save object text"}).click();
+  await ready(page);
+  await s.getByRole("button",{name:"Move right"}).click();
+  const moved = (await exported(page)).getPage(0).node.Annots()!.lookup(0,PDFDict);
+  expect(moved.get(PDFName.of("Rect"))?.toString()).not.toBe(first.get(PDFName.of("Rect"))?.toString());
+  expect(moved.get(PDFName.of("Contents"))?.toString()).not.toBe(first.get(PDFName.of("Contents"))?.toString());
+  await s.getByRole("button",{name:"Delete object"}).click();
+  expect((await exported(page)).getPage(0).node.Annots()?.size()??0).toBe(0);
+  await s.getByRole("button",{name:"Undo",exact:true}).click();
+  const restored = (await exported(page)).getPage(0).node.Annots()!.lookup(0,PDFDict);
+  expect(restored.get(PDFName.of("Rect"))?.toString()).toBe(moved.get(PDFName.of("Rect"))?.toString());
+  expect(restored.get(PDFName.of("Contents"))?.toString()).toBe(moved.get(PDFName.of("Contents"))?.toString());
+  await s.getByRole("button",{name:"Redo",exact:true}).click();
+  expect((await exported(page)).getPage(0).node.Annots()?.size()??0).toBe(0);
+  await mode.selectOption("Edit text");
+  await ready(page);
+  await expect(s.getByLabel("Replacement")).toHaveValue("First line");
+});

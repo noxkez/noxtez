@@ -8,8 +8,8 @@ export const metadata = { title:"Community profile",robots:{ index:false,follow:
 export default async function ProfilePage({ params }:{ params:Promise<{username:string}> }) {
   await connection();
   const {username} = await params;
-  if (!databaseConfigured() || !/^[a-z][a-z0-9_]{2,23}$/.test(username)) notFound();
-  const profile = await publicProfile(await getDb(),username);
+  if (!databaseConfigured() || !/^[A-Za-z][A-Za-z0-9_]{2,23}$/.test(username)) notFound();
+  const profile = await publicProfile(await getDb(),username.toLowerCase());
   if (!profile) notFound();
   return <><nav className="breadcrumbs"><Link href="/community">Community</Link></nav>
     <section className="panel info-panel profile-card"><Avatar id={profile.id} name={profile.display_name} theme={profile.avatar}/><div><h1>{profile.display_name}</h1><p>@{profile.username}</p></div>{profile.bio && <p>{profile.bio}</p>}</section></>;
