@@ -96,7 +96,7 @@ test("PDF studio loads conversion and page workflows and reopens generated outpu
   }else{
     await expect(s.locator(".page-frame canvas")).toHaveAttribute("height","1200");
     if(id==="pdf-reader"){await s.getByText("Next").click();await expect(s.getByText("2 / 2")).toBeVisible();continue;}
-    if(id==="pdf-compress"){await s.getByRole("button",{name:"Compress and save"}).click();await expect(s.getByText(/Original is already smaller/)).toBeVisible();continue;}
+    if(id==="pdf-compress"){await s.getByRole("button",{name:"Compress and save"}).click();await expect(s.getByText(/No smaller copy was found without losing features/)).toBeVisible();continue;}
     if(id==="pdf-to-images"){const zip=await download(page,"Download images ZIP");expect(Object.keys(unzipSync(zip))).toHaveLength(2);continue;}
     if(id==="pdf-sign"){
      const box=(await s.locator(".signature-pad").boundingBox())!;

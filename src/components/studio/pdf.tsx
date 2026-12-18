@@ -41,10 +41,12 @@ export default function Pdf({id,files,editDraftId}:EditorProps){
  const [thumbs,setThumbs]=useState<string[]>([]),[order,setOrder]=useState<PageOrder[]>([]);
  const [marks,setMarks]=useState<Mark[]>([]),[kind,change]=useState(id==="pdf-sign"?"Signature":typeof saved.kind==="string"&&["Text","Highlight","Check"].includes(saved.kind)?saved.kind:"Text"),[text,caption]=useState(()=>textDraft(saved.text,"Approved")),[color,tint]=useState(()=>colorDraft(saved.color,"#5935b8")),[size,setSize]=useState(()=>numberDraft(saved.size,1,12,5));
  const [out,output]=useState(""),[result,setResult]=useState("");
+ const [flatten,setFlatten]=useState(false);
  const ref=useRef<HTMLCanvasElement>(null),ink=useRef<HTMLCanvasElement>(null),signed=useRef(false);
  const editing=id==="pdf-sign"||id==="pdf-editor",organizer=id==="pdf-studio",images=id==="pdf-to-images",extract=id==="pdf-to-text",reader=id==="pdf-reader",gray=id==="pdf-grayscale",compress=id==="pdf-compress";
  useEffect(()=>{
    let closed=false,doc:PDFDocumentProxy|undefined;
+   setFlatten(false);setResult("");
    let task:import('pdfjs-dist').PDFDocumentLoadingTask|undefined;
    void (async()=>{
     const engine=await import("pdfjs-dist");
@@ -96,9 +98,20 @@ export default function Pdf({id,files,editDraftId}:EditorProps){
  }
  async function download(){
    if(!pdf)return;
-   error("");setBusy("Preparing file…");
+   error("");setResult("");setBusy("Preparing file…");
    try{
     if(extract){save("document.txt",out);return;}
+    if(compress&&!flatten){
+      const {repackPdf}=await import("@/engine/pdf-compress");
+      const packed=await repackPdf(new Uint8Array(await files[0].arrayBuffer()));
+      if(packed.status==="compressed"){
+        setResult("Kept text, links and forms. Saved "+(files[0].size-packed.bytes.length).toLocaleString()+" bytes · "+
+          files[0].size.toLocaleString()+" → "+packed.bytes.length.toLocaleString()+" bytes.");
+        save("pdf-compress.pdf",new Blob([new Uint8Array(packed.bytes)],{type:"application/pdf"}));
+      }else if(packed.status==="not-smaller")setResult("No smaller copy was found without losing features. The original is unchanged; no file was saved.");
+      else setResult("Couldn’t verify a smaller copy that keeps this PDF’s features. The original is unchanged; no file was saved.");
+      return;
+    }
     const {PDFDocument,degrees}=await import("pdf-lib");
     const target=await PDFDocument.create();
     if(organizer||editing){
@@ -140,9 +153,9 @@ export default function Pdf({id,files,editDraftId}:EditorProps){
      }
     }
     const bytes=new Uint8Array(await target.save());
-    if(compress&&bytes.length>=files[0].size){setResult("Original is already smaller. Try a lower quality. No larger copy was saved.");return;}
+    if(compress&&bytes.length>=files[0].size){setResult("The flattened copy was not smaller. Try a lower quality. No file was saved.");return;}
     setResult("Saved "+Math.ceil(bytes.length/1024)+" KB · Original "+Math.ceil(files[0].size/1024)+" KB");
-    save(id+".pdf",new Blob([bytes],{type:"application/pdf"}));
+    save(compress?"pdf-compress-flattened.pdf":id+".pdf",new Blob([bytes],{type:"application/pdf"}));
    }catch(e){error(errorText(e));}finally{setBusy("");}
  }
  function shift(i:number,step:number){const next=[...order];const [m]=next.splice(i,1);next.splice(i+step,0,m);setOrder(next);}
@@ -181,10 +194,15 @@ export default function Pdf({id,files,editDraftId}:EditorProps){
       <p>Tap the page to place your mark. This adds an overlay. It cannot erase or redact existing content.</p>
       <button disabled={!marks.length} className="button button-outline" onClick={()=>setMarks(marks.slice(0,-1))}>Undo mark ({marks.length})</button>
     </>}
-    {(images||gray||compress)&&<><Range name="JPEG quality" value={quality} min={15} max={95} onChange={setQuality}/>{!images&&<p>Each page becomes an image. Selectable text, links and interactive fields are lost.</p>}</>}
+    {compress&&<>
+      <p>Keep text, links and forms by default. Already compressed PDFs may not get smaller.</p>
+      <label><input type="checkbox" checked={flatten} aria-describedby="pdf-flatten-warning" onChange={event=>{setFlatten(event.target.checked);setResult("");}}/> Flatten pages into images (lossy)</label>
+      <p id="pdf-flatten-warning">Flattening removes selectable text, links, interactive fields and digital signatures. It may reduce image quality.</p>
+    </>}
+    {(images||gray||compress&&flatten)&&<><Range name="JPEG quality" value={quality} min={15} max={95} onChange={setQuality}/>{gray&&<p>Each page becomes an image. Selectable text, links and interactive fields are lost.</p>}</>}
    </div>
  </div>}
  {busy&&<p role="status">{busy}</p>}{err&&<p role="alert">{err}</p>}{result&&<p role="status">{result}</p>}
- {!reader&&<div><button className="button button-primary" disabled={!!busy||!pdf||editing&&!marks.length||extract&&!out} onClick={()=>void download()}>{images?"Download images ZIP":extract?"Download TXT":compress?"Compress and save":"Download PDF"}</button></div>}
+ {!reader&&<div><button className="button button-primary" disabled={!!busy||!pdf||editing&&!marks.length||extract&&!out} onClick={()=>void download()}>{images?"Download images ZIP":extract?"Download TXT":compress?(flatten?"Flatten and compress":"Compress and save"):"Download PDF"}</button></div>}
  </div>;
 }

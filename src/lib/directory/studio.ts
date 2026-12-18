@@ -68,7 +68,7 @@ const entries:[CategoryId,Studio,string,string,string,string][]=[
   ["image","photo","image-blur","Blur Photo","Apply a soft blur to the full image with adjustable strength.","PNG"],
   ["image","photo","meme-maker","Meme Maker","Place two bold, outlined captions over a picture.","PNG"],
   ["image","photo","strip-metadata","Remove Image Metadata","Redraw image pixels into a fresh PNG without copying the source EXIF fields.","PNG"],
-  ["pdf","pdf","pdf-compress","Compress PDF","Rebuild pages as compressed images. This removes selectable text, forms and links. Keep your original.","PDF"],
+  ["pdf","pdf","pdf-compress","Compress PDF","Try to shrink a PDF without losing text, forms or links, or explicitly flatten it to images.","PDF"],
   ["pdf","pdf","pdf-to-images","PDF to Images","Export every page as an image in a ZIP archive.","ZIP"],
   ["pdf","pdf","pdf-to-text","PDF to Text","Extract selectable text in page order from a PDF without OCR.","TXT"],
   ["pdf","pdf","pdf-sign","Sign PDF","Draw a handwritten signature and place it on a page as an image. This is a visual mark only.","PDF"],
