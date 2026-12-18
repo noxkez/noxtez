@@ -67,7 +67,7 @@ export async function editProfile(db:Database,profile:Profile,data:Record<string
     }
     const [updated] = await tx.query<Profile>(
       "UPDATE noxtez.profiles SET display_name=$2,bio=$3,avatar=$4 WHERE id=$1 AND NOT suspended RETURNING id,username,display_name,bio,avatar,suspended",
-      [profile.id,string(data.display_name,"Display name",1,48),string(data.bio,"Bio",0,180),avatar(data.avatar)]);
+      [profile.id,string(data.display_name,"Display name",1,48),string(data.bio,"Bio",0,180),profileColor(data.avatar)]);
     if (!updated) throw new HttpError(403,"This identity cannot be edited.");
     await bumpAll(tx);
     return updated;
