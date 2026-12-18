@@ -9,7 +9,17 @@ export type Database = {
   query<T extends Record<string, unknown> = Record<string, unknown>>(query:string,params?:Value[]):Promise<T[]>;
   transaction<T>(operation:(db:Database)=>Promise<T>):Promise<T>;
 };
-export const databaseConfigured = () => Boolean(process.env.DATABASE_URL || process.env.NOXTEZ_LOCAL_DB === "1");
+// OpenNext places the request's context behind this symbol in its worker template.
+// See packages/cloudflare/src/api/cloudflare-context.ts in OpenNext Cloudflare.
+// Read it at call time; never persist the context or a database socket globally.
+const cloudflareContextSymbol=Symbol.for("__cloudflare-context__");
+type OpenNextBindings={env?:{HYPERDRIVE?:{connectionString?:unknown}}};
+export function hyperdriveConnectionString(){
+  const ctx=(globalThis as typeof globalThis & {[cloudflareContextSymbol]?:OpenNextBindings})[cloudflareContextSymbol];
+  const value=ctx?.env?.HYPERDRIVE?.connectionString;
+  return typeof value==="string"&&value.trim()?value:undefined;
+}
+export const databaseConfigured = () => Boolean(hyperdriveConnectionString() || process.env.DATABASE_URL || process.env.NOXTEZ_LOCAL_DB === "1");
 const globalDb = globalThis as typeof globalThis & { noxtezDatabase?:Promise<Database> };
 export const migrationPath = () => resolve("supabase/migrations/0001_platform.sql");
 
@@ -72,7 +82,15 @@ async function connect():Promise<Database> {
   await db.exec(await readFile(resolve("supabase/migrations/0004_sponsor_slots.sql"),"utf8"));
   return pgliteAdapter(db);
 }
+export function databaseAdapterLabel(){
+  if(hyperdriveConnectionString())return "postgres_hyperdrive";
+  if(process.env.DATABASE_URL)return runningOnCloudflare()||process.env.NOXTEZ_POSTGRES_TRANSIENT==="1"?"postgres_transient":"postgres_pooled";
+  return process.env.NOXTEZ_LOCAL_DB==="1"?"local":"disabled";
+}
 export function getDb() {
+  const hyperdrive=hyperdriveConnectionString();
+  if(hyperdrive)
+    return Promise.resolve(transientPostgresAdapter(()=>postgres(hyperdrive,{max:1,prepare:true,connect_timeout:4,onnotice:()=>{}})));
   const url=process.env.DATABASE_URL;
   if(url&&(runningOnCloudflare()||process.env.NOXTEZ_POSTGRES_TRANSIENT==="1"))
     return Promise.resolve(transientPostgresAdapter(()=>postgres(url,{max:1,prepare:false,connect_timeout:4,onnotice:()=>{}})));

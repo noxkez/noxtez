@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import {strict as assert} from "node:assert";
 import type postgres from "postgres";
-import {transientPostgresAdapter} from "../src/server/db";
+import {databaseAdapterLabel,databaseConfigured,hyperdriveConnectionString,transientPostgresAdapter} from "../src/server/db";
 import {databaseDeadline,databaseIssue,logDatabaseIssue} from "../src/server/public-db";
 
 test("Worker Postgres queries are bounded and each client closes after its own operation",async()=>{
@@ -81,4 +81,37 @@ test("health diagnostics never serialize URLs, passwords, arbitrary codes or inp
     ["database_health_unavailable",{name:"Error",code:"unknown",stage:"adapter"}],
   ]);
   assert.doesNotMatch(JSON.stringify(calls),/SECRET|private\.example|ABCDE|PRIVATE VALUE|postgres:\/\//);
+});
+
+test("reads Hyperdrive from current OpenNext request and preserves non-Worker fallback",()=>{
+  const symbol=Symbol.for("__cloudflare-context__");
+  const context=globalThis as typeof globalThis & {[symbol]?:{env:{HYPERDRIVE?:{connectionString:unknown}}}};
+  const initial=Object.getOwnPropertyDescriptor(context,symbol);
+  const url=process.env.DATABASE_URL,local=process.env.NOXTEZ_LOCAL_DB,transient=process.env.NOXTEZ_POSTGRES_TRANSIENT;
+  try{
+    delete process.env.DATABASE_URL;
+    delete process.env.NOXTEZ_LOCAL_DB;
+    delete process.env.NOXTEZ_POSTGRES_TRANSIENT;
+    assert.equal(databaseConfigured(),false);
+    context[symbol]={env:{HYPERDRIVE:{connectionString:"postgresql://fixture.invalid/default"}}};
+    assert.equal(databaseConfigured(),true);
+    assert.equal(databaseAdapterLabel(),"postgres_hyperdrive");
+    assert.equal(hyperdriveConnectionString(),"postgresql://fixture.invalid/default");
+    context[symbol]={env:{HYPERDRIVE:{connectionString:undefined}}};
+    assert.equal(hyperdriveConnectionString(),undefined);
+    assert.equal(databaseConfigured(),false);
+    process.env.DATABASE_URL="postgresql://fallback.invalid/default";
+    assert.equal(databaseAdapterLabel(),"postgres_pooled");
+    assert.equal(databaseConfigured(),true);
+    delete process.env.DATABASE_URL;
+    process.env.NOXTEZ_LOCAL_DB="1";
+    assert.equal(databaseAdapterLabel(),"local");
+    assert.equal(databaseConfigured(),true);
+  }finally{
+    if(initial)Object.defineProperty(context,symbol,initial);
+    else delete context[symbol];
+    for(const [key,value] of [["DATABASE_URL",url],["NOXTEZ_LOCAL_DB",local],["NOXTEZ_POSTGRES_TRANSIENT",transient]]){
+      if(value===undefined)delete process.env[key!];else process.env[key!]=value;
+    }
+  }
 });
