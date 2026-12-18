@@ -6,6 +6,7 @@ import type { Sponsor,Placement } from "@/server/sponsors";
 import type { TezSettings } from "@/server/settings";
 import { isHomeSlotCount,saveOwnerChange } from "@/lib/owner-save";
 import { prepareSponsorLogo,SPONSOR_LOGO_ACCEPT } from "@/lib/sponsor-logo";
+import { DEFAULT_SPONSOR_DAYS,SPONSOR_DAY_MS,localSponsorTime,toSponsorUtc,validSponsorDuration,type SponsorPublicationMode } from "@/lib/sponsor-publication";
 
 type State = {
   rooms:Room[];
@@ -25,8 +26,6 @@ type State = {
 const sections = ["Overview","Catalog","Community","Sponsors","Tez","Public pages","Audit"] as const;
 type Section = typeof sections[number];
 type Submit = (data:Record<string,unknown>)=>Promise<boolean>;
-const dateInput = (value:string) => value ? new Date(value).toISOString().slice(0,16) : "";
-const utc = (value:FormDataEntryValue|null) => value ? new Date(String(value)+"Z").toISOString() : "";
 const term = (value:FormDataEntryValue|null) => Number(value);
 function field(name:string,label:string,value = "",type = "text",required = false) {
   return <label className="field"><span>{label}</span><input name={name} defaultValue={value} type={type} required={required} step={type === "number" ? "any" : undefined}/></label>;
@@ -34,11 +33,12 @@ function field(name:string,label:string,value = "",type = "text",required = fals
 function check(name:string,label:string,value:boolean) {
   return <label className="check-field"><input type="checkbox" name={name} defaultChecked={value}/>{label}</label>;
 }
-function Editor({ title,children,onSave,saveDisabled=false }: { title:string;children:ReactNode;onSave:(data:FormData)=>void;saveDisabled?:boolean }) {
-  return <details className="panel owner-editor"><summary>{title}</summary><form className="stack-form" onSubmit={event => { event.preventDefault();if(!saveDisabled)onSave(new FormData(event.currentTarget)); }}>{children}<button className="button button-primary" type="submit" disabled={saveDisabled}>Save</button></form></details>;
+function Editor({ title,children,onSave,saveDisabled=false,saveLabel="Save" }: { title:string;children:ReactNode;onSave:(data:FormData)=>void;saveDisabled?:boolean;saveLabel?:string }) {
+  return <details className="panel owner-editor"><summary>{title}</summary><form className="stack-form" onSubmit={event => { event.preventDefault();if(!saveDisabled)onSave(new FormData(event.currentTarget)); }}>{children}<button className="button button-primary" type="submit" disabled={saveDisabled}>{saveLabel}</button></form></details>;
 }
 function SponsorEditor({ campaign,submit,capacity,request }: { capacity:number; request?:State["inquiries"][number]; campaign?:State["sponsors"][number];submit:Submit }) {
-  const [place,setPlace]=useState(campaign?.placement??request?.placement??(capacity?"home":"category"));
+  const [place,setPlace]=useState(campaign?.placement??request?.placement??"home");
+  const [mode,setMode]=useState<SponsorPublicationMode>(campaign?"keep":"now");
   const [logo,setLogo] = useState(campaign?.logo ?? "");
   const [issue,setIssue] = useState("");
   const [processing,setProcessing]=useState(false);
@@ -52,16 +52,44 @@ function SponsorEditor({ campaign,submit,capacity,request }: { capacity:number; 
     catch(error){setIssue(error instanceof Error?error.message:"Couldn’t prepare this logo.");}
     finally{logoBusy.current=false;setProcessing(false);}
   }
-  return <Editor title={campaign ? campaign.name + " · " + campaign.impressions + " views · " + campaign.clicks + " clicks" : "New sponsor campaign"} saveDisabled={processing} onSave={data => !logoBusy.current && void submit({
-    action:"sponsor",id:campaign?.id,name:data.get("name"),description:data.get("description"),destination:data.get("destination"),
-    slot:Number(data.get("slot")),placement:data.get("placement"),starts_at:utc(data.get("starts_at")),ends_at:utc(data.get("ends_at")),logo,active:data.has("active")
-  })}>
-    {campaign && <div className="sponsor-card"><div><small>Sponsored · {campaign.placement} {campaign.slot&&" · Slot "+campaign.slot}</small><h2>{campaign.name}</h2><p>{campaign.description}</p></div><span>{campaign.active ? "Enabled" : "Paused"}</span></div>}
+  const homeSlots=Math.max(capacity,campaign?.slot??0);
+  const previousDays=campaign?Math.ceil((Date.parse(campaign.ends_at)-Date.parse(campaign.starts_at))/SPONSOR_DAY_MS):0;
+  const publishDays=validSponsorDuration(previousDays)?previousDays:DEFAULT_SPONSOR_DAYS;
+  const durations=[...new Set([1,3,7,14,30,90,publishDays])].sort((a,b)=>a-b);
+  const actionLabel=mode==="now"?"Publish now":mode==="schedule"?"Schedule campaign":mode==="paused"?"Save paused":"Save changes";
+  const status=!campaign?.active?"Paused":Date.parse(campaign.ends_at)<=Date.now()?"Ended":Date.parse(campaign.starts_at)>Date.now()?"Scheduled":"Live";
+  function save(data:FormData){
+    if(logoBusy.current)return;
+    setIssue("");
+    const payload:Record<string,unknown>={action:"sponsor",id:campaign?.id,name:data.get("name"),description:data.get("description"),
+      destination:data.get("destination"),slot:Number(data.get("slot")),placement:place,publication:mode,logo};
+    try{
+      if(mode==="now")payload.duration_days=Number(data.get("duration_days"));
+      if(mode==="schedule"){
+        payload.starts_at=toSponsorUtc(data.get("starts_at"));
+        payload.ends_at=toSponsorUtc(data.get("ends_at"));
+      }
+      void submit(payload).then(ok=>{if(ok&&campaign)setMode("keep");});
+    }catch(issue){setIssue(issue instanceof Error?issue.message:"Check the campaign dates.");}
+  }
+  return <Editor title={campaign ? campaign.name + " · " + campaign.impressions + " views · " + campaign.clicks + " clicks" : "New sponsor campaign"} saveDisabled={processing||(place==="home"&&!homeSlots)} saveLabel={actionLabel} onSave={save}>
+    {campaign && <div className="sponsor-card"><div><small>Sponsored · {campaign.placement} {campaign.slot&&" · Slot "+campaign.slot}</small><h2>{campaign.name}</h2><p>{campaign.description}</p></div><span>{status}</span></div>}
     <div className="field-grid">{field("name","Sponsor name",campaign?.name,"text",true)}{field("destination","HTTPS destination",campaign?.destination,"url",true)}
     {field("description","Description",campaign?.description)}<label className="field"><span>Placement</span><select name="placement" value={place} onChange={e=>setPlace(e.target.value)}>{(["home","category","tool","community"] satisfies Placement[]).map(item => <option key={item}>{item}</option>)}</select></label>
-    {place==="home" && <label className="field"><span>Homepage slot</span><select name="slot" required defaultValue={campaign?.slot??request?.slot??1}>{Array.from({length:Math.max(capacity,campaign?.slot??0)},(_,i)=><option value={i+1} key={i}>Slot {i+1}{i===0?" · Featured":""}</option>)}</select></label>}
-    {field("starts_at","Start (UTC)",dateInput(campaign?.starts_at ?? request?.requested_from ?? ""),"datetime-local",true)}{field("ends_at","End (UTC)",dateInput(campaign?.ends_at ?? request?.requested_until ?? ""),"datetime-local",true)}
-    <label className="field"><span>Optional logo</span><input type="file" accept={SPONSOR_LOGO_ACCEPT} disabled={processing} onChange={event => {const file=event.currentTarget.files?.[0];event.currentTarget.value="";void selectLogo(file);}}/><small>JPEG, PNG or WebP up to 10 MB. Resized on this device to a JPEG over a white background before saving.</small></label>{check("active","Active",campaign?.active ?? false)}</div>
+    {place==="home" && (homeSlots ? <label className="field"><span>Homepage slot</span><select name="slot" required defaultValue={campaign?.slot??Math.min(request?.slot??1,homeSlots)}>{Array.from({length:homeSlots},(_,i)=><option value={i+1} key={i}>Slot {i+1}{i===0?" · Featured":""}</option>)}</select></label>:<p className="muted">Homepage slots are off. Add a slot above or choose a different placement.</p>)}
+    {place!=="home" && <p className="muted">This placement does not appear on the homepage.</p>}
+    <label className="field"><span>Publishing</span><select value={mode} onChange={event=>setMode(event.target.value as SponsorPublicationMode)}>
+      {campaign && <option value="keep">Keep current status and dates</option>}
+      <option value="now">Publish now</option><option value="schedule">Schedule</option><option value="paused">Save paused</option>
+    </select></label>
+    {mode==="now" && <><label className="field"><span>Show for</span><select name="duration_days" defaultValue={publishDays}>{durations.map(days=><option value={days} key={days}>{days} {days===1?"day":"days"}</option>)}</select></label><p className="muted">Starts when you publish; no start or end time needed.</p></>}
+    {mode==="schedule" && <>
+      {field("starts_at","Start (your local time)",localSponsorTime(campaign?.active ? campaign.starts_at : request?.requested_from),"datetime-local",true)}
+      {field("ends_at","End (your local time)",localSponsorTime(campaign?.active ? campaign.ends_at : request?.requested_until),"datetime-local",true)}
+      <p className="muted">Uses your browser time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}) and saves in UTC.</p>
+    </>}
+    {mode==="paused" && <p className="muted">Saves without showing the ad. You can publish it later.</p>}
+    <label className="field"><span>Optional logo</span><input type="file" accept={SPONSOR_LOGO_ACCEPT} disabled={processing} onChange={event => {const file=event.currentTarget.files?.[0];event.currentTarget.value="";void selectLogo(file);}}/><small>JPEG, PNG or WebP up to 10 MB. Resized on this device to a JPEG over a white background before saving.</small></label></div>
     {logo && <div className="processor-actions"><img src={logo} alt="Sponsor logo preview" width="40" height="40"/><button type="button" className="button button-outline action-small" disabled={processing} onClick={() => {setLogo("");setIssue("");}}>Remove logo</button></div>}
     {processing && <p role="status">Preparing logo…</p>}
     {issue && <p className="form-error" role="alert">{issue}</p>}

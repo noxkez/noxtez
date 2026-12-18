@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { categories,getTool,highlights } from "@/lib/catalog";
 import { isHomeSlotCount } from "@/lib/owner-save";
+import { DEFAULT_SPONSOR_DAYS,SPONSOR_DAY_MS,validSponsorDuration } from "@/lib/sponsor-publication";
 import { rooms } from "./community";
 import type { Database } from "./db";
 import { bigint,bool,HttpError,slug,string,uuid } from "./http";
@@ -75,11 +76,31 @@ export async function ownerAction(db:Database,data:Record<string,unknown>) {
       subject = data.id ? uuid(data.id) : randomUUID();
       const placement = string(data.placement,"Placement",1,20);
       if (!placements.some(item => item === placement)) throw new HttpError(400,"Choose a valid placement.");
-      const start = date(data.starts_at,"Start date"), end = date(data.ends_at,"End date");
-      if (start >= end) throw new HttpError(400,"The campaign must end after it starts.");
-      const enabled=bool(data.active,"Active");
-      const slot=placement==="home" ? slotNumber(data.slot??1, enabled ? await homeCapacity(tx,true) : 24) : null;
-      if(enabled && slot)await ensureFree(tx,slot,start,end,subject);
+      const mode=data.publication;
+      if(mode!==undefined && mode!=="now" && mode!=="schedule" && mode!=="paused" && mode!=="keep")throw new HttpError(400,"Choose a publishing action.");
+      const [existing]=data.id ? await tx.query<{starts_at:string;ends_at:string;active:boolean}>(
+        "SELECT starts_at::text,ends_at::text,active FROM noxtez.sponsors WHERE id=$1 FOR UPDATE",[subject]) : [];
+      if(data.id&&!existing)throw new HttpError(404,"Sponsor campaign not found.");
+      if(mode==="keep"&&!existing)throw new HttpError(400,"Choose when to publish the new campaign.");
+      // Align automatic start with the same trusted database clock used by public visibility checks.
+      const [clock]=await tx.query<{time_ms:string}>("SELECT floor(extract(epoch from now()) * 1000)::text AS time_ms");
+      const now=Number(clock?.time_ms);
+      let start:string,end:string,enabled:boolean;
+      if(mode==="keep"||(mode==="paused"&&existing)){
+        start=existing!.starts_at;end=existing!.ends_at;enabled=mode==="keep"&&existing!.active;
+      }else if(mode==="now"||mode==="paused"){
+        const days=mode==="paused"?DEFAULT_SPONSOR_DAYS:data.duration_days;
+        if(!validSponsorDuration(days))throw new HttpError(400,"Choose a duration from 1 to 365 days.");
+        start=new Date(now).toISOString();end=new Date(now+days*SPONSOR_DAY_MS).toISOString();enabled=mode==="now";
+      }else{
+        start=date(data.starts_at,"Start date");end=date(data.ends_at,"End date");
+        if(start>=end)throw new HttpError(400,"The campaign must end after it starts.");
+        enabled=mode==="schedule"||bool(data.active,"Active");
+        if(mode==="schedule" && Date.parse(end)<=now)throw new HttpError(400,"The campaign must end in the future.");
+      }
+      const reserving=enabled&&Date.parse(end)>now;
+      const slot=placement==="home" ? slotNumber(data.slot??1, reserving ? await homeCapacity(tx,true) : 24) : null;
+      if(reserving && slot)await ensureFree(tx,slot,start,end,subject);
       await tx.query("INSERT INTO noxtez.sponsors(id,placement,name,description,logo,destination,starts_at,ends_at,active,slot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO UPDATE SET slot=excluded.slot,placement=excluded.placement,name=excluded.name,description=excluded.description,logo=excluded.logo,destination=excluded.destination,starts_at=excluded.starts_at,ends_at=excluded.ends_at,active=excluded.active",
         [subject,placement,string(data.name,"Sponsor name",1,80),string(data.description,"Sponsor description",0,220),logoValue(data.logo),secureDestination(data.destination),start,end,enabled,slot]);
     } else if (action === "review-report") {
