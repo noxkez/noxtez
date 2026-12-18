@@ -11,3 +11,7 @@ Domain ownership, DNS configuration, a production database and hosting access ar
 
 The default Tez adapter uses an HTTPS Chat Completions-compatible endpoint. Set **TEZ_TOKEN_PARAMETER** to match the provider’s completion limit option, and set **TEZ_STREAM_USAGE=1** when the provider supports streaming usage reports. For multiple providers, **TEZ_PROVIDERS_JSON** maps provider IDs to **baseUrl**, **apiKey**, **models**, and optional **tokenParameter** and **streamUsage** fields. Configure these values through the server’s secret store.
 
+
+## Public contact links
+
+Set `CONTACT_EMAIL` to a public business inbox, and any of `CONTACT_GITHUB_URL`, `CONTACT_LINKEDIN_URL`, `CONTACT_INSTAGRAM_URL`, `CONTACT_YOUTUBE_URL`, `CONTACT_FACEBOOK_URL`, and `CONTACT_X_URL` to verified public project profiles. All are optional; unset or invalid values are hidden. Never substitute an identity or owner-login address. Free homepage ad slots open the contact page at the sponsorship section with the chosen slot in the email subject when email is configured. The public page has no inquiry form.
