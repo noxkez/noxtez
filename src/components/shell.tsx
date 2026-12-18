@@ -12,7 +12,7 @@ import { Mark, ToolIcon } from "./icons";
 
 const Tez = dynamic(() => import("./tez").then(module => module.Tez),{ loading: () => <p className="muted inset">Opening Tez…</p> });
 const mainNav = [
-  { href:"/", label:"Discover", icon:House },
+  { href:"/", label:"Home", icon:House },
   { href:"/tools", label:"All tools", icon:Grid2X2 },
   { href:"/recent", label:"Recent", icon:Clock },
   { href:"/saved", label:"Saved tools", icon:Star }

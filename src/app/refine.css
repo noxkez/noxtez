@@ -574,3 +574,29 @@ body .tool-home-stage .sponsor-board { grid-row:auto; align-self:start; }
   body .tool-home-stage .launchpad .hero-actions .button { min-height:48px; font-size:14px; }
   body .tool-home-stage .launchpad .launch-copy small { justify-content:flex-start; margin-top:11px; font-size:12px; }
 }
+
+/* The phone catalog follows the sponsor stack; desktop keeps its left-column catalog. */
+body .tool-home-stage .home-mobile-categories { display:none; }
+@media (max-width:640px) {
+  body .tool-home-stage .home-mobile-categories {
+    display:grid; gap:12px; min-width:0; padding:14px;
+    border:1px solid var(--line); border-radius:18px; background:var(--surface);
+  }
+  .home-mobile-categories h2 { margin:0; font-size:clamp(17px,4.7vw,21px); line-height:1.24; }
+  body .home-mobile-categories .category-grid {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+  }
+  body .home-mobile-categories .category-card {
+    display:grid; grid-template-columns:30px minmax(0,1fr); gap:8px;
+    align-items:center; min-height:65px; padding:8px;
+    border-radius:11px; text-align:left;
+  }
+  body .home-mobile-categories .category-card > span:last-child { min-width:0; }
+  body .home-mobile-categories .category-card .tool-icon { width:30px; height:30px; border-radius:8px; }
+  body .home-mobile-categories .category-card .tool-icon svg { width:16px; height:16px; }
+  body .home-mobile-categories .category-card b {
+    display:block; font-size:12px; line-height:1.25; word-break:normal; overflow-wrap:anywhere;
+  }
+  body .home-mobile-categories .category-card small { display:block; font-size:11px; line-height:1.3; margin-top:3px; }
+  .home-mobile-categories > .button { min-height:44px; justify-content:center; }
+}

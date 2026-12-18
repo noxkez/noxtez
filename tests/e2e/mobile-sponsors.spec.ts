@@ -9,7 +9,7 @@ test("phone stacks ads while wide homepage keeps tools left and two sponsor colu
     const drop=page.locator(".launchpad");
     await expect(drop.getByRole("heading",{level:1})).toBeVisible();
     await expect(drop.getByRole("button",{name:"Choose files",exact:true})).toBeVisible();
-    for(const name of ["Quick actions","Browse by category","Workflows and community"]){
+    for(const name of ["Quick actions","Workflows and community"]){
       const section=page.getByRole("region",{name});
       if(phone)await expect(section).toBeHidden(); else await expect(section).toBeVisible();
     }
@@ -19,9 +19,39 @@ test("phone stacks ads while wide homepage keeps tools left and two sponsor colu
     await expect(board).toBeVisible();
     const dropBox=(await drop.boundingBox())!;
     const boardBox=(await board.boundingBox())!;
-    if(phone)expect(boardBox.y).toBeGreaterThanOrEqual(dropBox.y+dropBox.height);
+    const categories=page.getByRole("region",{name:"Browse by category",exact:true});
+    await expect(categories).toBeVisible();
+    const catalogBox=(await categories.boundingBox())!;
+    if(phone){
+      expect(boardBox.y).toBeGreaterThanOrEqual(dropBox.y+dropBox.height);
+      expect(catalogBox.y).toBeGreaterThanOrEqual(boardBox.y+boardBox.height);
+      await expect(categories.getByRole("link",{name:"Browse all tools",exact:true})).toHaveAttribute("href","/tools");
+      const grid=categories.locator(".category-grid");
+      expect(await grid.evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(" ").length)).toBe(2);
+      const card=grid.locator('a[href="/categories/pdf"]');
+      await expect(card.locator("svg")).toBeVisible();
+      const cards=await grid.locator("a.category-card").evaluateAll(links=>links.map(link=>({
+        href:link.getAttribute("href"), count:Number(link.querySelector("small")?.textContent?.match(/^\d+/)?.[0]??0),
+      })));
+      expect(cards.length).toBeGreaterThan(1);
+      const count=cards.reduce((total,card)=>total+card.count,0);
+      await expect(page.getByRole("button",{name:"Search "+count+" tools by name or task"})).toBeVisible();
+      await page.getByRole("button",{name:"Open navigation"}).click();
+      const nav=page.getByRole("navigation",{name:"Mobile navigation"});
+      await expect(nav.getByRole("link",{name:"Home",exact:true})).toHaveAttribute("href","/");
+      await expect(nav.getByRole("link",{name:"Discover",exact:true})).toHaveCount(0);
+      const enabled=await nav.locator(".nav-categories a").evaluateAll(links=>links.map(link=>({
+        href:link.getAttribute("href"), count:Number(link.querySelector(".nav-count")?.textContent??0),
+      })));
+      expect(cards).toEqual(enabled);
+      await page.getByRole("button",{name:"Close navigation"}).click();
+    }
     else{
       expect(boardBox.x).toBeGreaterThanOrEqual(dropBox.x+dropBox.width);
+      expect(Math.abs(catalogBox.x-dropBox.x)).toBeLessThan(1);
+      const nav=page.getByRole("navigation",{name:"Primary navigation"});
+      await expect(nav.getByRole("link",{name:"Home",exact:true})).toHaveAttribute("href","/");
+      await expect(nav.getByRole("link",{name:"Discover",exact:true})).toHaveCount(0);
       expect(Math.abs(boardBox.y-dropBox.y)).toBeLessThan(1);
       expect(Math.abs((await page.getByRole("region",{name:"Quick actions"}).boundingBox())!.x-dropBox.x)).toBeLessThan(1);
     }
