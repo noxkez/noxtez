@@ -16,7 +16,7 @@ const pages = {
   ]},
   privacy:{ title:"Privacy",summary:"How the workspace handles your information.",sections:[
     ["Tools and local storage","Utility inputs, files and outputs are processed in your browser. Favorites, tool usage counts, local notes, checklists and settings stay in this browser. File history and copies are separate opt-ins under Settings. Copies use browser storage and can be removed there. Clearing site data removes these preferences."],
-    ["Community","Usernames, display names, avatars, bios, public messages, and reactions are visible in the community. Authentication uses a session cookie. Reports, blocks and moderation records are stored for community operations. Delete your identity and posts from the profile menu."],
+    ["Community","Usernames, display names, avatar colors, bios, public messages, and reactions are visible in the community. Newly selected profile pictures stay in this browser and are not uploaded. Older uploaded pictures are no longer shown; updating or deleting the profile removes its old picture from the live profile record. Authentication uses a session cookie. Reports, blocks and moderation records are stored for community operations. Delete your identity and posts from the profile menu."],
     ["Tez and sponsors","Tool guidance sends your question to Noxtez to search its catalog. General AI, when enabled and selected, sends recent conversation text to the configured inference provider. Sponsored placements record aggregate views and clicks. Campaign inquiries are saved privately with the contact email and message until removed by the owner. Opening a sponsor link takes you to the sponsor’s site."]
   ]},
   terms:{ title:"Terms",summary:"Rules for using the toolkit and community.",sections:[
