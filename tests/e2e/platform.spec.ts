@@ -187,6 +187,7 @@ test("live community identity, message, reply, reaction, edit and deletion",asyn
 });
 
 test("owner credential gate, catalog changes, sponsor campaign and aggregates",async ({page,request,baseURL}) => {
+  await page.setViewportSize({width:1440,height:900});
   expect((await request.get("/api/owner")).status()).toBe(403);
   const mutation = await request.post("/api/owner",{headers:{Origin:baseURL!},data:{action:"room",slug:"unsafe"}});
   expect(mutation.status()).toBe(403);
@@ -221,7 +222,10 @@ test("owner credential gate, catalog changes, sponsor campaign and aggregates",a
   await page.getByText("New sponsor campaign",{exact:true}).click();
   await page.getByLabel("Sponsor name").fill("Example sponsor");
   await page.getByLabel("HTTPS destination").fill("https://example.com/verified-test");
-  await page.getByLabel("Description").fill("A sample campaign in the test database.");
+  const sponsorDescription="Compare monthly reports, check spreadsheet data, and reconcile file exports in one workspace.";
+  await page.getByLabel("Description").fill(sponsorDescription);
+  await page.getByLabel("Optional logo").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGPIMrxHU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAJPK5EzEJ+c/AAAAAElFTkSuQmCC","base64")});
+  await expect(page.getByAltText("Sponsor logo preview")).toBeVisible();
   await page.getByLabel("Start (UTC)").fill("2020-01-01T00:00");
   await page.getByLabel("End (UTC)").fill("2099-01-01T00:00");
   await page.getByLabel("Active",{exact:true}).check();
@@ -232,7 +236,13 @@ test("owner credential gate, catalog changes, sponsor campaign and aggregates",a
   await expect(sponsor.locator(".ad-tile")).toHaveCount(3);
   await sponsor.scrollIntoViewIfNeeded();
   await expect(sponsor.getByText("Sponsored",{exact:true})).toBeVisible();
-  const sponsorLink = await sponsor.getByRole("link",{name:/Visit sponsor/}).getAttribute("href");
+  const bookedCard=sponsor.getByRole("link",{name:/Visit sponsor/});
+  await expect(bookedCard.getByText("Example sponsor",{exact:true})).toBeVisible();
+  const description=bookedCard.getByText(sponsorDescription,{exact:true});
+  await expect(description).toBeVisible();
+  await expect.poll(()=>bookedCard.locator("img").evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
+  expect(await description.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && parseFloat(getComputedStyle(el).fontSize)>=13)).toBe(true);
+  const sponsorLink = await bookedCard.getAttribute("href");
   const click = await request.get(sponsorLink!,{maxRedirects:0});
   expect(click.status()).toBe(302);
   expect(click.headers().location).toBe("https://example.com/verified-test");

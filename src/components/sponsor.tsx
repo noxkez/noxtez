@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Megaphone,Plus,Layers3 } from "lucide-react";
+import { Megaphone,Plus,Layers3,ArrowUpRight } from "lucide-react";
 import { currentSponsor,publicBoard,type Placement } from "@/server/sponsors";
 import { SponsorImpression } from "./sponsor-impression";
 
@@ -25,11 +25,13 @@ export async function SponsorBoard(){
       if(ad)return <a key={slot} className="ad-tile booked" href={"/api/sponsors/"+ad.id} target="_blank" rel="sponsored noopener noreferrer">
         <SponsorImpression id={ad.id}/>{ad.logo ? <img src={ad.logo} alt=""/>:<span aria-hidden="true" className="ad-logo">{ad.name[0]}</span>}
         <div><strong>{ad.name}</strong>{" "}<small>{ad.description}</small></div>
+        <ArrowUpRight size={14} className="sponsor-tile-arrow" aria-hidden="true"/>
         <span className="sr-only">Visit sponsor in a new tab</span>
       </a>;
       return <Link key={slot} prefetch={false} className="ad-tile unbooked" href={"/contact?slot="+slot+"#sponsorship"}>
         <span className="ad-logo" aria-hidden="true">{slot===1?<Layers3 size={25}/>:<Plus size={17}/>}</span>
         <div><strong>{slot===1?"Your brand here":"Slot "+number}</strong>{" "}<small>{slot===1?"Featured placement":"Available"}</small></div>
+        <ArrowUpRight size={14} className="sponsor-tile-arrow" aria-hidden="true"/>
         <span className="sr-only">{slot===1?"Sponsor a slot":"Request placement"}</span>
       </Link>;
     })}</div>

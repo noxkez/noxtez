@@ -73,6 +73,8 @@ test("phone stacks ads while wide homepage keeps tools left and two sponsor colu
         if(i)expect(card.top).toBeGreaterThanOrEqual(layout.cards[i-1].bottom);
       }else{
         expect(card.width).toBeLessThan(layout.width/2);
+        expect(card.width).toBeGreaterThanOrEqual(200);
+        expect(card.bottom-card.top).toBeGreaterThanOrEqual(120);
         if(i%2===1){
           expect(card.left).toBeGreaterThan(layout.cards[i-1].left);
           expect(Math.abs(card.top-layout.cards[i-1].top)).toBeLessThan(1);
