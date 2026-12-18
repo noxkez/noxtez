@@ -10,6 +10,6 @@ export default async function OwnerPage() {
   await connection();
   const config=ownerAuthConfig();
   if (!databaseConfigured() || !config) notFound();
-  return <><header className="page-heading"><h1>Owner workspace</h1></header><Owner signedIn={await admin(await getDb())} enrollmentEnabled={config.enrollment}/></>;
+  return <><header className="page-heading"><h1>Owner workspace</h1></header><Owner signedIn={await admin(await getDb())} enrollmentEnabled={config.enrollment} passwordOnly={config.passwordOnly}/></>;
 }
 

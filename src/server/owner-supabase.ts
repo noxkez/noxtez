@@ -10,7 +10,8 @@ export function ownerAuthConfig(env:Readonly<Record<string,string|undefined>>=pr
     const loopback=env.NOXTEZ_LOCAL_DB==="1"&&/^http:\/\/127\.0\.0\.1:\d+$/.test(env.SITE_URL??"")&&origin.protocol==="http:"&&origin.hostname==="127.0.0.1"&&Boolean(origin.port);
     if(!loopback&&!(origin.protocol==="https:"&&/^[a-z0-9]+\.supabase\.co$/.test(origin.hostname)&&!origin.port))return null;
     if(origin.username||origin.password||origin.pathname!=="/"||origin.search||origin.hash)return null;
-    return {uid,key,origin:origin.origin,enrollment:env.OWNER_MFA_ENROLLMENT==="1"};
+    const passwordOnly=env.OWNER_PASSWORD_ONLY==="1";
+    return {uid,key,origin:origin.origin,passwordOnly,enrollment:!passwordOnly&&env.OWNER_MFA_ENROLLMENT==="1"};
   }catch{return null;}
 }
 type Config=NonNullable<ReturnType<typeof ownerAuthConfig>>;
@@ -69,8 +70,9 @@ export function ownerAuth(config:Config, request:typeof fetch=fetch){
         throw new HttpError(503,"Supabase did not return an authenticator setup key.");
       return {factorId:newFactor.id,secret:newFactor.totp.secret};
     },
-    async verify(creds:Creds,code:string,enrollmentId?:string){
-      if(!/^\d{6}$/.test(code))denied();
+    async verify(creds:Creds,code?:string,enrollmentId?:string){
+      if(config.passwordOnly){await begin(creds);return;}
+      if(!code||!/^\d{6}$/.test(code))denied();
       const {access,factors}=await begin(creds);
       const verified=factors.filter(f=>f.status==="verified");
       const pending=factors.filter(f=>f.status==="unverified");

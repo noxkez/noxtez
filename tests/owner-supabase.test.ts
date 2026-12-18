@@ -63,3 +63,17 @@ test("refresh can finish exactly one pending TOTP enrollment only while enrollme
   await assert.rejects(ownerAuth(enabled,fake({verified:false,multiplePending:true}).request).verify(creds,"123456"),/No verified/);
   await assert.rejects(ownerAuth(ownerAuthConfig(env)!,fake({verified:false}).request).verify(creds,"123456"),/No verified/);
 });
+
+test("password-only must be explicitly opted in, still rejects non-owner, and blocks enrollment",async()=>{
+  const fakeProvider=fake({verified:false});
+  const defaultConfig=ownerAuthConfig({...env,OWNER_PASSWORD_ONLY:"true"})!;
+  await assert.rejects(ownerAuth(defaultConfig,fakeProvider.request).verify(creds),/invalid/);
+  assert.deepEqual(fakeProvider.paths,[]);
+  const opted=ownerAuthConfig({...env,OWNER_PASSWORD_ONLY:"1",OWNER_MFA_ENROLLMENT:"1"})!;
+  assert.equal(opted.enrollment,false);
+  await ownerAuth(opted,fakeProvider.request).verify(creds);
+  assert.deepEqual(fakeProvider.paths,["/auth/v1/token","/auth/v1/user"]);
+  await assert.rejects(ownerAuth(opted,fake({passwordUid:wrong}).request).verify(creds),/invalid/);
+  await assert.rejects(ownerAuth(opted,fake({userUid:wrong}).request).verify(creds),/invalid/);
+  await assert.rejects(ownerAuth(opted,fakeProvider.request).enroll(creds),/Page not found/);
+});

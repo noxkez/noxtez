@@ -36,18 +36,21 @@ export async function requireAdmin(db:Database) {
   if (!await admin(db)) throw new HttpError(403,"Owner authentication is required.");
 }
 export function session() { return randomBytes(32).toString("hex"); }
+function ownerSessionLifetime(){ return ownerAuthConfig()?.passwordOnly ? 3600 : 8*3600; }
 export async function insertSession(db:Database,token:string,id:string|null,isAdmin:boolean) {
-  const duration = isAdmin ? 8 * 3600 : 30 * 86400;
+  const duration = isAdmin ? ownerSessionLifetime() : 30 * 86400;
   const digest=isAdmin?adminTokenHash(token):hash(token);
   if(!digest)throw new HttpError(404,"Page not found.");
   await db.query("INSERT INTO noxtez.sessions(token_hash,profile_id,is_admin,expires_at) VALUES($1,$2,$3,now()+$4::int*interval '1 second')",[digest,id,isAdmin,duration]);
 }
 export function setSession(response:NextResponse,request:Request,key:string,token:string) {
   const secure = new URL(process.env.SITE_URL || request.url).protocol === "https:";
-  response.cookies.set(key,token,{ path:"/",sameSite:"strict",httpOnly:true,secure,maxAge:!token ? 0 : key === adminCookie ? 8*3600 : 30*86400 });
+  response.cookies.set(key,token,{ path:"/",sameSite:"strict",httpOnly:true,secure,maxAge:!token ? 0 : key === adminCookie ? ownerSessionLifetime() : 30*86400 });
 }
 export const adminConfigured = () => Boolean(ownerAuthConfig());
 export function adminTokenHash(token:string){
   const config=ownerAuthConfig();
-  return config ? hash("owner-supabase-v1:"+config.origin+":"+config.uid+":"+token) : null;
+  if(!config)return null;
+  const scope=config.passwordOnly?"owner-supabase-password-v1:":"owner-supabase-v1:";
+  return hash(scope+config.origin+":"+config.uid+":"+token);
 }

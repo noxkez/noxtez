@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { pgliteAdapter,migrationPath } from "../src/server/db";
 import { communityAction,createProfile,deleteProfile,messages,publicProfile,rooms } from "../src/server/community";
 import { body,hash,rateLimit,requireOrigin } from "../src/server/http";
-import { insertSession,adminWithToken } from "../src/server/auth";
+import { insertSession,adminWithToken,adminTokenHash } from "../src/server/auth";
 import { ownerAction } from "../src/server/owner";
 import { recordSponsor,secureDestination } from "../src/server/sponsors";
 import { readTurns,streamProvider } from "../src/server/tez-provider";
@@ -86,9 +86,10 @@ test("real PostgreSQL schema enforces backend isolation, identity, moderation an
 
 test("legacy owner session hashes never grant access under Supabase auth",async()=>{
   const engine=new PGlite();
-  const keys=["SUPABASE_URL","SUPABASE_PUBLISHABLE_KEY","OWNER_SUPABASE_USER_ID"] as const;
+  const keys=["SUPABASE_URL","SUPABASE_PUBLISHABLE_KEY","OWNER_SUPABASE_USER_ID","OWNER_PASSWORD_ONLY"] as const;
   const original=keys.map(key=>process.env[key]);
   try{
+    delete process.env.OWNER_PASSWORD_ONLY;
     process.env.SUPABASE_URL="https://ownerproject.supabase.co";
     process.env.SUPABASE_PUBLISHABLE_KEY="sb_publishable_fixture";
     process.env.OWNER_SUPABASE_USER_ID="f947929f-72ae-4bcf-b2bf-98b1d6acc888";
@@ -97,6 +98,17 @@ test("legacy owner session hashes never grant access under Supabase auth",async(
     await db.query("INSERT INTO noxtez.sessions(token_hash,profile_id,is_admin,expires_at) VALUES($1,null,true,now()+interval '1 hour')",[hash(legacy)]);
     assert.equal(await adminWithToken(db,legacy),false);
     await insertSession(db,current,null,true);
+    assert.equal(await adminWithToken(db,current),true);
+    const passwordOnly="c".repeat(64);
+    process.env.OWNER_PASSWORD_ONLY="1";
+    assert.equal(await adminWithToken(db,current),false);
+    assert.equal(await adminWithToken(db,legacy),false);
+    await insertSession(db,passwordOnly,null,true);
+    assert.equal(await adminWithToken(db,passwordOnly),true);
+    const [shorter]=await db.query<{seconds:number}>("SELECT round(extract(epoch FROM (expires_at-now())))::int AS seconds FROM noxtez.sessions WHERE token_hash=$1",[adminTokenHash(passwordOnly)!]);
+    assert.ok(shorter.seconds<=3600&&shorter.seconds>=3590);
+    delete process.env.OWNER_PASSWORD_ONLY;
+    assert.equal(await adminWithToken(db,passwordOnly),false);
     assert.equal(await adminWithToken(db,current),true);
     process.env.OWNER_SUPABASE_USER_ID="e68c5c5d-5c1f-458a-91d1-087930c43399";
     assert.equal(await adminWithToken(db,current),false);
