@@ -5,6 +5,7 @@ import type { Room } from "@/server/community";
 import type { Sponsor,Placement } from "@/server/sponsors";
 import type { TezSettings } from "@/server/settings";
 import { isHomeSlotCount,saveOwnerChange } from "@/lib/owner-save";
+import { prepareSponsorLogo,SPONSOR_LOGO_ACCEPT } from "@/lib/sponsor-logo";
 
 type State = {
   rooms:Room[];
@@ -33,29 +34,25 @@ function field(name:string,label:string,value = "",type = "text",required = fals
 function check(name:string,label:string,value:boolean) {
   return <label className="check-field"><input type="checkbox" name={name} defaultChecked={value}/>{label}</label>;
 }
-function Editor({ title,children,onSave }: { title:string;children:ReactNode;onSave:(data:FormData)=>void }) {
-  return <details className="panel owner-editor"><summary>{title}</summary><form className="stack-form" onSubmit={event => { event.preventDefault();onSave(new FormData(event.currentTarget)); }}>{children}<button className="button button-primary" type="submit">Save</button></form></details>;
+function Editor({ title,children,onSave,saveDisabled=false }: { title:string;children:ReactNode;onSave:(data:FormData)=>void;saveDisabled?:boolean }) {
+  return <details className="panel owner-editor"><summary>{title}</summary><form className="stack-form" onSubmit={event => { event.preventDefault();if(!saveDisabled)onSave(new FormData(event.currentTarget)); }}>{children}<button className="button button-primary" type="submit" disabled={saveDisabled}>Save</button></form></details>;
 }
 function SponsorEditor({ campaign,submit,capacity,request }: { capacity:number; request?:State["inquiries"][number]; campaign?:State["sponsors"][number];submit:Submit }) {
   const [place,setPlace]=useState(campaign?.placement??request?.placement??(capacity?"home":"category"));
   const [logo,setLogo] = useState(campaign?.logo ?? "");
   const [issue,setIssue] = useState("");
+  const [processing,setProcessing]=useState(false);
+  const logoBusy=useRef(false);
   async function selectLogo(file:File | undefined) {
-    if(!file)return;
+    if(!file||logoBusy.current)return;
+    logoBusy.current=true;
+    setProcessing(true);
     setIssue("");
-    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>2_000_000){setIssue("Choose a JPEG, PNG or WebP logo under 2 MB.");return;}
-    try{
-      const bitmap=await createImageBitmap(file);
-      try{
-        const canvas=document.createElement("canvas");canvas.width=canvas.height=144;
-        const context=canvas.getContext("2d")!;context.fillStyle="#fff";context.fillRect(0,0,144,144);
-        const scale=144/Math.max(bitmap.width,bitmap.height);
-        context.drawImage(bitmap,(144-bitmap.width*scale)/2,(144-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale);
-        setLogo(canvas.toDataURL("image/jpeg",.85));
-      }finally{bitmap.close();}
-    }catch{setIssue("Could not read this logo.");}
+    try{setLogo(await prepareSponsorLogo(file));}
+    catch(error){setIssue(error instanceof Error?error.message:"Couldn’t prepare this logo.");}
+    finally{logoBusy.current=false;setProcessing(false);}
   }
-  return <Editor title={campaign ? campaign.name + " · " + campaign.impressions + " views · " + campaign.clicks + " clicks" : "New sponsor campaign"} onSave={data => void submit({
+  return <Editor title={campaign ? campaign.name + " · " + campaign.impressions + " views · " + campaign.clicks + " clicks" : "New sponsor campaign"} saveDisabled={processing} onSave={data => !logoBusy.current && void submit({
     action:"sponsor",id:campaign?.id,name:data.get("name"),description:data.get("description"),destination:data.get("destination"),
     slot:Number(data.get("slot")),placement:data.get("placement"),starts_at:utc(data.get("starts_at")),ends_at:utc(data.get("ends_at")),logo,active:data.has("active")
   })}>
@@ -64,8 +61,9 @@ function SponsorEditor({ campaign,submit,capacity,request }: { capacity:number; 
     {field("description","Description",campaign?.description)}<label className="field"><span>Placement</span><select name="placement" value={place} onChange={e=>setPlace(e.target.value)}>{(["home","category","tool","community"] satisfies Placement[]).map(item => <option key={item}>{item}</option>)}</select></label>
     {place==="home" && <label className="field"><span>Homepage slot</span><select name="slot" required defaultValue={campaign?.slot??request?.slot??1}>{Array.from({length:Math.max(capacity,campaign?.slot??0)},(_,i)=><option value={i+1} key={i}>Slot {i+1}{i===0?" · Featured":""}</option>)}</select></label>}
     {field("starts_at","Start (UTC)",dateInput(campaign?.starts_at ?? request?.requested_from ?? ""),"datetime-local",true)}{field("ends_at","End (UTC)",dateInput(campaign?.ends_at ?? request?.requested_until ?? ""),"datetime-local",true)}
-    <label className="field"><span>Optional logo</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => selectLogo(event.target.files?.[0])}/></label>{check("active","Active",campaign?.active ?? false)}</div>
-    {logo && <div className="processor-actions"><img src={logo} alt="Sponsor logo preview" width="40" height="40"/><button type="button" className="button button-outline action-small" onClick={() => setLogo("")}>Remove logo</button></div>}
+    <label className="field"><span>Optional logo</span><input type="file" accept={SPONSOR_LOGO_ACCEPT} disabled={processing} onChange={event => {const file=event.currentTarget.files?.[0];event.currentTarget.value="";void selectLogo(file);}}/><small>JPEG, PNG or WebP up to 10 MB. Resized on this device to a JPEG over a white background before saving.</small></label>{check("active","Active",campaign?.active ?? false)}</div>
+    {logo && <div className="processor-actions"><img src={logo} alt="Sponsor logo preview" width="40" height="40"/><button type="button" className="button button-outline action-small" disabled={processing} onClick={() => {setLogo("");setIssue("");}}>Remove logo</button></div>}
+    {processing && <p role="status">Preparing logo…</p>}
     {issue && <p className="form-error" role="alert">{issue}</p>}
   </Editor>;
 }

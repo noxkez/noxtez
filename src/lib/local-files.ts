@@ -1,4 +1,5 @@
 "use client";
+import {clearWorkspaceFiles} from "./workspace-drafts";
 export type RecentFile={key:string;name:string;size:number;time:number;tool:string;file?:File};
 const storeName="noxtez-recent";
 export function preference(key:string){
@@ -22,10 +23,11 @@ export const listLocal=async()=>((await access(false,s=>s.getAll())) as RecentFi
 const notify=()=>window.dispatchEvent(new Event("noxtez:files"));
 export async function clearLocal(){
   if(!("indexedDB" in window))return;
-  await access(true,s=>s.clear());notify();
+  await access(true,s=>s.clear());await clearWorkspaceFiles();notify();
 }
 export async function forgetFile(key:string){await access(true,s=>s.delete(key));notify();}
 export async function dropCopies(){
+  await clearWorkspaceFiles();
   for(const item of await listLocal()){
     if(item.file){delete item.file;await access(true,s=>s.put(item));}
   }

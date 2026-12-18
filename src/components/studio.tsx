@@ -6,6 +6,7 @@ import {FileUp} from "lucide-react";
 import {takeFiles,validateFiles,acceptFor,fileSize,MAX_BATCH_BYTES} from "@/lib/files";
 import {recordRecent} from "@/lib/personal";
 import {rememberFiles} from "@/lib/local-files";
+import {restoreWorkspaceFiles,saveWorkspaceFiles} from "@/lib/workspace-drafts";
 import type {EditorProps} from "./studio/common";
 const editors={
  "video-clip":dynamic<EditorProps>(()=>import("./studio/video-clip")),
@@ -48,11 +49,28 @@ export function Studio({tool}:{tool:Tool}){
     try{
       if(tool.input==="file")await validateFiles(tool,list);
       if(request!==token.current)return;
+      if(tool.input==="file")await saveWorkspaceFiles(tool.id,list);
+      if(request!==token.current)return;
       setFiles(list);restart(n=>n+1);setError("");
       if(tool.input==="file")rememberFiles(selected,tool.id);
     }catch(e){setError(e instanceof Error?e.message:"Unable to open file.");}
   }
-  useEffect(()=>{recordRecent(tool.id);void add(takeFiles(tool.id));},[tool.id]);
+  useEffect(()=>{
+    recordRecent(tool.id);
+    const staged=takeFiles(tool.id);
+    if(staged.length){void add(staged);return;}
+    if(tool.input!=="file")return;
+    let cancelled=false;
+    const current=token.current;
+    void restoreWorkspaceFiles(tool.id).then(async saved=>{
+      if(cancelled||current!==token.current||!saved.length)return;
+      try{
+        await validateFiles(tool,saved);
+        if(!cancelled&&current===token.current)setFiles(saved);
+      }catch{/* Old files may no longer match this studio. */}
+    });
+    return ()=>{cancelled=true;};
+  },[tool.id]);
   const Editor=editors[tool.studio!];
   const accept=tool.id==="zip-extract"?".zip":tool.studio==="media"?(tool.id==="video-frame"?"video/*":"audio/*"):acceptFor(tool.formats);
   const fileLabel=tool.studio==="media"?(tool.id==="video-frame"?"a video":"an audio file"):tool.id==="zip-extract"?"a ZIP archive":tool.formats?.join(", ")??"files";
@@ -62,7 +80,7 @@ export function Studio({tool}:{tool:Tool}){
       <input ref={picker} hidden aria-label="Open local file" type="file" accept={accept} multiple={tool.multiple} onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value="";}}/>
       <button className="button button-primary" onClick={()=>picker.current?.click()}><FileUp size={17}/>{files.length?tool.multiple?"Add files":"Replace file":tool.multiple?"Choose files":"Choose a file"}</button>
       <span>{files.length?files.length===1?files[0].name:files.length+" files":"or drop "+fileLabel+" here · "+fileSize(tool.maxBytes)+" per file"}{tool.multiple&&<small> · Up to {tool.maxFiles} files, {fileSize(tool.maxInputBatchBytes ?? MAX_BATCH_BYTES)} total</small>}</span>
-      {!!files.length&&<button className="button button-outline" onClick={()=>{token.current++;setFiles([]);restart(n=>n+1);setError("");}}>Clear</button>}
+      {!!files.length&&<button className="button button-outline" onClick={()=>{token.current++;setFiles([]);void saveWorkspaceFiles(tool.id,[]);restart(n=>n+1);setError("");}}>Clear</button>}
     </div>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     {!!ready && <Editor key={revision} id={tool.id} files={files}/>}

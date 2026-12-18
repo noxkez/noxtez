@@ -9,18 +9,29 @@ import { Clock,Settings2,Grid2X2, House, Menu, MessagesSquare, Moon, PanelLeftCl
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { navigationCategories, searchTools, toolPath,tools as registry } from "@/lib/catalog";
 import { Mark, ToolIcon } from "./icons";
+import { languages, normalizedUiLanguage, uiLanguageCookie, uiMessages, type UiLanguage } from "@/lib/ui-language";
+import { SupportDialog } from "./support-dialog";
 
 const Tez = dynamic(() => import("./tez").then(module => module.Tez),{ loading: () => <p className="muted inset">Opening Tez…</p> });
 const mainNav = [
-  { href:"/", label:"Home", icon:House },
-  { href:"/tools", label:"All tools", icon:Grid2X2 },
-  { href:"/recent", label:"Recent", icon:Clock },
-  { href:"/saved", label:"Saved tools", icon:Star }
+  { href:"/", label:"home" as const, icon:House },
+  { href:"/tools", label:"tools" as const, icon:Grid2X2 },
+  { href:"/recent", label:"recent" as const, icon:Clock },
+  { href:"/saved", label:"saved" as const, icon:Star }
 ];
 export const openSearch = () => window.dispatchEvent(new Event("noxtez:search"));
 
-export function Shell({ children, enabledIds, brand, tezEnabled }: { children:ReactNode; enabledIds:string[]; brand:string; tezEnabled:boolean }) {
+export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage, supportUrl }: { children:ReactNode; enabledIds:string[]; brand:string; tezEnabled:boolean; initialLanguage:UiLanguage; supportUrl?:string }) {
   const tools = useMemo(() => { const enabled = new Set(enabledIds);return registry.filter(tool => enabled.has(tool.id)); },[enabledIds]);
+  const [language,setLanguage] = useState(initialLanguage);
+  const t = uiMessages[language];
+  const searchLabel = t.search.replace("{count}",new Intl.NumberFormat(language,{useGrouping:language!=="en"}).format(tools.length));
+  function chooseLanguage(input:string) {
+    const next=normalizedUiLanguage(input);
+    setLanguage(next);
+    document.documentElement.lang=next;
+    document.cookie=uiLanguageCookie+"="+next+"; Path=/; Max-Age=31536000; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"");
+  }
   const path = usePathname();
   const router = useRouter();
   const [collapsed, collapse] = useState(false);
@@ -64,13 +75,13 @@ export function Shell({ children, enabledIds, brand, tezEnabled }: { children:Re
   function navContent() {
     return <>
       <div className="nav-group">
-        <span className="nav-label">Workspace</span>
-        {mainNav.map(({ href,label,icon:Icon }) => <Link className={"nav-link " + (path === href ? "selected" : "")} href={href} key={href} title={label} aria-current={path === href ? "page" : undefined}><Icon size={18}/><span>{label}</span></Link>)}
-        <Link className={"nav-link " + (path.startsWith("/community") ? "selected" : "")} href="/community" title="Community"><MessagesSquare size={18}/><span>Community</span></Link>
-        <Link href="/settings" className={"nav-link "+(path==="/settings"?"selected":"")} title="Settings"><Settings2 size={18}/><span>Settings</span></Link>
+        <span className="nav-label">{t.workspace}</span>
+        {mainNav.map(({ href,label,icon:Icon }) => <Link className={"nav-link " + (path === href ? "selected" : "")} href={href} key={href} title={t[label]} aria-current={path === href ? "page" : undefined}><Icon size={18}/><span>{t[label]}</span></Link>)}
+        <Link className={"nav-link " + (path.startsWith("/community") ? "selected" : "")} href="/community" title={t.community}><MessagesSquare size={18}/><span>{t.community}</span></Link>
+        <Link href="/settings" className={"nav-link "+(path==="/settings"?"selected":"")} title={t.settings}><Settings2 size={18}/><span>{t.settings}</span></Link>
       </div>
       <div className="nav-group nav-categories">
-        <span className="nav-label">Categories</span>
+        <span className="nav-label">{t.categories}</span>
         {navigationCategories.filter(category => tools.some(tool => tool.category === category.id)).map(category => <Link prefetch={false} className={"nav-link nav-"+category.color+" " + (path === "/categories/" + category.id ? "selected" : "")} key={category.id} href={"/categories/" + category.id} title={category.name} aria-current={path === "/categories/" + category.id ? "page" : undefined}><ToolIcon name={category.icon} size={17}/><span>{category.name}</span><small className="nav-count">{tools.filter(t=>t.category===category.id).length}</small></Link>)}
       </div>
 
@@ -78,7 +89,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled }: { children:Re
   }
   const dark = theme==="dark" || theme==="system" && typeof window!=="undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
   return <CatalogContext.Provider value={tools}><div className={"shell " + (path === "/community" ? "chat-shell " : "") + (collapsed ? "is-collapsed" : "")}>
-    <a className="skip-link" href="#main">Skip to content</a>
+    <a className="skip-link" href="#main">{t.skip}</a>
     <aside className="sidebar" aria-label="Sidebar">
       <div className="brand-row"><Link className="wordmark" href="/" aria-label={brand + " home"}><Mark/><span>{brand}</span></Link><button className="icon-button collapse-button" onClick={toggleSidebar} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button></div>
       <nav aria-label="Primary navigation">{navContent()}</nav>
@@ -87,7 +98,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled }: { children:Re
     <header className="topbar">
       <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => menu.current?.showModal()}><Menu size={22}/></button>
       <Link className="wordmark mobile-brand" href="/" aria-label={brand + " home"}><Mark/><span>{brand}</span></Link>
-      <div className="global-search-wrap"><button className="global-search" onClick={openSearch} aria-label={"Search "+tools.length+" tools by name or task"}><Search size={18}/><span>Search {tools.length} tools by name or task</span></button><kbd className="global-shortcut" aria-hidden="true">Ctrl K</kbd></div>
+      <div className="global-search-wrap"><button className="global-search" onClick={openSearch} aria-label={searchLabel}><Search size={18}/><span>{searchLabel}</span></button><kbd className="global-shortcut" aria-hidden="true">Ctrl K</kbd></div>
       <div className="top-actions">
         {tezEnabled && <button className="ask-tez" aria-label="Ask Tez" onClick={() => {
           if (window.matchMedia("(max-width: 700px)").matches) router.push("/tez");
@@ -97,8 +108,8 @@ export function Shell({ children, enabledIds, brand, tezEnabled }: { children:Re
         <ProfileSettings/>
       </div>
     </header>
-    <div className="workspace"><main id="main" tabIndex={-1}>{children}</main>
-      <footer className="site-footer"><Link className="wordmark" href="/"><Mark/><span>{brand}</span></Link><nav aria-label="Site information"><Link href="/about">About</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/contact">Contact</Link></nav><small>© {new Date().getFullYear()} {brand}</small></footer>
+    <div className="workspace"><main id="main" lang="en" tabIndex={-1}>{children}</main>
+      <footer className="site-footer"><Link className="wordmark" href="/"><Mark/><span>{brand}</span></Link><nav aria-label="Site information"><Link href="/about">{t.about}</Link><Link href="/privacy">{t.privacy}</Link><Link href="/terms">{t.terms}</Link><Link href="/contact">{t.contact}</Link></nav><label className="footer-language">{t.language}<select aria-label={t.language} value={language} onChange={event=>chooseLanguage(event.target.value)}>{Object.entries(languages).map(([code,name])=><option value={code} lang={code} key={code}>{name}</option>)}</select></label>{supportUrl && <SupportDialog href={supportUrl} language={language}/>}<small>© {new Date().getFullYear()} {brand}</small></footer>
     </div>
     <dialog className="search-dialog" ref={search} onClick={event => { if (event.target === search.current) search.current.close(); }} aria-label="Search tools">
       <div className="dialog-body"><div className="search-input"><Search size={22}/><input id="search-label" ref={searchInput} aria-label="Find tools" placeholder="Find a tool by name or task…" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && results.length) { search.current?.close(); router.push(toolPath(results[0].id)); setQuery(""); } }}/><button className="icon-button" aria-label="Close search" onClick={() => search.current?.close()}><X size={19}/></button></div>

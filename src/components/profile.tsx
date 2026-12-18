@@ -7,6 +7,7 @@ import { clearPersonal } from "@/lib/personal";
 import { clearLocalProfilePhoto,saveLocalProfilePhoto,useLocalProfilePhoto } from "@/lib/profile-photo";
 import type { Profile } from "@/server/auth";
 import { Avatar } from "./avatar";
+import { prepareLocalProfilePhoto } from "@/lib/profile-photo-image";
 type Block = { id:string;username:string };
 
 type Overview = { available:boolean;me:Profile|null;blocks?:Block[] };
@@ -16,21 +17,6 @@ async function json<T>(url:string,options?:RequestInit):Promise<T> {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Community request failed.");
   return data as T;
-}
-
-async function picture(file:File) {
-  if (!["image/jpeg","image/png","image/webp"].includes(file.type) || !file.size || file.size > 2_000_000) throw new Error("Choose a PNG, JPEG or WebP image under 2 MB.");
-  const bitmap = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
-    const ctx = canvas.getContext("2d");
-    if (!ctx || bitmap.width * bitmap.height > 24_000_000) throw new Error("The picture dimensions are too large.");
-    const size = Math.min(bitmap.width,bitmap.height);
-    ctx.fillStyle = "#fff"; ctx.fillRect(0,0,128,128);
-    ctx.drawImage(bitmap,(bitmap.width-size)/2,(bitmap.height-size)/2,size,size,0,0,128,128);
-    return canvas.toDataURL("image/jpeg",.76);
-  } finally { bitmap.close(); }
 }
 
 export function openProfile() { window.dispatchEvent(new Event("noxtez:profile")); }
@@ -118,15 +104,15 @@ export function ProfileSettings() {
           <div className="avatar-options">
             {avatarColors.map(color => <button className={"avatar-color tone-"+color} type="button" aria-label={color+" avatar"} aria-pressed={draft.avatar===color} key={color} onClick={() => setDraft({...draft,avatar:color})}/>)}
           </div>
-          <div className="processor-actions"><button type="button" className="button button-outline" disabled={pending} onClick={() => photo.current?.click()}><Upload size={15}/> Choose local photo</button><button className="button destructive" type="button" disabled={pending || !previewPhoto} onClick={() => setDraftPhoto(null)}>Remove photo</button><input type="file" hidden ref={photo} aria-label="Choose profile picture" accept="image/png,image/jpeg,image/webp" onChange={event => {
+          <div className="processor-actions"><button type="button" className="button button-outline" disabled={pending} onClick={() => photo.current?.click()}><Upload size={15}/> Choose local photo</button><button className="button destructive" type="button" disabled={pending || !previewPhoto} onClick={() => setDraftPhoto(null)}>Remove photo</button><input type="file" hidden ref={photo} aria-label="Choose profile picture" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" disabled={pending} onChange={event => {
             const file = event.target.files?.[0];
             event.target.value=""; if (!file) return;
             const request=++photoRequest.current;
             setPending(true);setError("");
-            void picture(file).then(image=>{ if (request===photoRequest.current) setDraftPhoto(image); })
+            void prepareLocalProfilePhoto(file).then(image=>{ if (request===photoRequest.current) setDraftPhoto(image); })
               .catch(issue=>{ if (request===photoRequest.current) setError(issue instanceof Error ? issue.message : "Could not open this picture."); })
               .finally(()=>{ if (request===photoRequest.current) setPending(false); });
-          }}/></div><small className="muted">Your photo is never uploaded. Others see your initials and selected color. PNG, JPEG or WebP up to 2 MB.</small>
+          }}/></div><small className="muted">Your photo is never uploaded. Others see your initials and selected color. PNG, JPEG or WebP up to 10 MB and 16 megapixels.</small>
           {me ? <p className="muted small">You can change your username once every seven days.</p> : <p className="muted small">Clearing site cookies or letting this guest session expire can permanently remove your access.</p>}
           {me && !!overview.blocks?.length && <div className="blocked-list"><b>Blocked people</b>{overview.blocks.map(person => <div key={person.id}><span>@{person.username}</span><button type="button" className="button button-outline action-small" disabled={pending} onClick={async () => {
             if (await action({action:"unblock",user:person.id})) await loadOverview().catch(error => setError(error.message));
