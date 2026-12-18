@@ -2,7 +2,7 @@ import {test} from "node:test";
 import {strict as assert} from "node:assert";
 import type postgres from "postgres";
 import {transientPostgresAdapter} from "../src/server/db";
-import {databaseDeadline,logDatabaseIssue} from "../src/server/public-db";
+import {databaseDeadline,databaseIssue,logDatabaseIssue} from "../src/server/public-db";
 
 test("Worker Postgres queries are bounded and each client closes after its own operation",async()=>{
   let opened=0,closed=0,active=0,high=0;
@@ -48,4 +48,37 @@ test("health deadline rejects a stalled socket and only safe TLS log codes survi
   const spy=t.mock.method(console,"error",()=>{});
   logDatabaseIssue("database_health_unavailable",{name:"Error",code:"TLS_CLOSED",message:"never leak"});
   assert.deepEqual(spy.mock.calls.map(call=>call.arguments),[["database_health_unavailable",{name:"Error",code:"TLS_CLOSED"}]]);
+});
+
+test("database classifications distinguish Workers transport, TLS, and known auth/schema codes",()=>{
+  for(const [text,code] of [
+    ["Cannot perform I/O on behalf of a different request","WORKER_CROSS_REQUEST_IO"],
+    ["Reading files not supported on CloudFlare","WORKER_FILE_UNSUPPORTED"],
+    ["Unsupported TLS option: rejectUnauthorized","WORKER_TLS_UNSUPPORTED"],
+    ["The options.rejectUnauthorized option is not implemented","WORKER_TLS_UNSUPPORTED"],
+    ["node:net is not available in this environment","WORKER_SOCKET_UNSUPPORTED"],
+    ["net.connect is not implemented","WORKER_SOCKET_UNSUPPORTED"],
+    ["proxy request failed, cannot connect to the specified address","WORKER_SOCKET_PROXY"],
+    ["TLS Handshake Failed.","TLS_HANDSHAKE_FAILED"],
+    ["unable to verify the first certificate","TLS_CERTIFICATE"],
+    ["tenant or user not found","DB_POOLER_IDENTITY"],
+    ['relation "noxtez.rooms" does not exist',"DB_SCHEMA_MISSING"],
+  ])assert.equal(databaseIssue(new Error(text)).code,code);
+  assert.deepEqual(databaseIssue(new Error("Wrapper", {cause:Object.assign(new Error("Provider rejected"),{name:"PostgresError",code:"28P01"})})),{name:"PostgresError",code:"28P01"});
+  assert.deepEqual(databaseIssue(new AggregateError([new Error("proxy request failed, cannot connect to the specified address")],"Failure")),{name:"Error",code:"WORKER_SOCKET_PROXY"});
+});
+
+test("health diagnostics never serialize URLs, passwords, arbitrary codes or input messages",t=>{
+  const spy=t.mock.method(console,"error",()=>{});
+  const err=Object.assign(new Error("TLS handshake failed for postgres://login:SECRET@private.example/db"),{code:"ABCDE"});
+  logDatabaseIssue("database_health_unavailable",err,"query");
+  const cyc:Error & {cause?:unknown}=new Error("unclassified PRIVATE VALUE");
+  cyc.cause=cyc;
+  logDatabaseIssue("database_health_unavailable",cyc,"adapter");
+  const calls=spy.mock.calls.map(call=>call.arguments);
+  assert.deepEqual(calls,[
+    ["database_health_unavailable",{name:"Error",code:"TLS_HANDSHAKE_FAILED",stage:"query"}],
+    ["database_health_unavailable",{name:"Error",code:"unknown",stage:"adapter"}],
+  ]);
+  assert.doesNotMatch(JSON.stringify(calls),/SECRET|private\.example|ABCDE|PRIVATE VALUE|postgres:\/\//);
 });
