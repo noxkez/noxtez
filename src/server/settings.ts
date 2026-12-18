@@ -2,6 +2,7 @@ import { cache } from "react";
 import { connection } from "next/server";
 import { highlights,tools } from "@/lib/catalog";
 import { databaseConfigured,getDb } from "./db";
+import { publicDatabaseRead } from "./public-db";
 
 export const defaultTez = {
   enabled:true, general:false, provider:"", model:"", dailyRequests:150, inputPrice:0, outputPrice:0,
@@ -40,16 +41,14 @@ export async function readTezSettings():Promise<TezSettings> {
   const [stored] = await (await getDb()).query<{value:Partial<TezSettings>}>("SELECT value FROM noxtez.settings WHERE key='tez'");
   return { ...fallback,...stored?.value, enabled:fallback.enabled && (stored?.value.enabled ?? true) };
 }
-export const publicTezSettings = cache(async () => {
-  if (databaseConfigured()) await connection();
-  try {
+const readPublicTez=publicDatabaseRead("tez_settings_unavailable",async()=>{
     const settings = await readTezSettings();
     const provider = configuredProviders().get(settings.provider);
     return { enabled:settings.enabled,general:Boolean(databaseConfigured() && settings.general && provider?.models.includes(settings.model)),prompts:settings.prompts };
-  } catch (error) {
-    console.error("tez_settings_unavailable",error instanceof Error ? error.name : "unknown");
-    return { enabled:false,general:false,prompts:defaultTez.prompts };
-  }
+},()=>({enabled:false,general:false,prompts:defaultTez.prompts}));
+export const publicTezSettings = cache(async () => {
+  if (databaseConfigured()) await connection();
+  return readPublicTez();
 });
 export const readCatalog = async () => {
   if (!databaseConfigured()) return { list:tools, featured:highlights };
@@ -63,9 +62,16 @@ export const readCatalog = async () => {
   const list = tools.filter(tool => rules.get(tool.id)?.enabled !== false && !disabled.has(tool.category));
   return { list,featured:[...new Set([...entries.filter(item => item.featured).map(item => item.slug), ...highlights.filter(id => rules.get(id)?.featured !== false)])] };
 };
+let lastPublicCatalog:Awaited<ReturnType<typeof readCatalog>>|undefined;
+const readPublicCatalog=publicDatabaseRead("public_catalog_unavailable",async()=>{
+  const catalog=await readCatalog();
+  lastPublicCatalog=catalog;
+  return catalog;
+},()=>lastPublicCatalog??{list:tools,featured:highlights});
 const getCatalog = cache(async () => {
-  if (databaseConfigured()) await connection();
-  return readCatalog();
+  if (!databaseConfigured()) return readCatalog();
+  await connection();
+  return readPublicCatalog();
 });
 export const publicCatalog = async () => (await getCatalog()).list;
 export const featuredTools = async () => {

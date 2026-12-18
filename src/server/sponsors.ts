@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { databaseConfigured,getDb,type Database } from "./db";
+import { publicDatabaseRead } from "./public-db";
 import { HttpError,string } from "./http";
 
 export const placements = ["home","category","tool","community"] as const;
@@ -12,14 +13,17 @@ export function secureDestination(value:unknown) {
     return url.href;
   } catch { throw new HttpError(400,"Enter a valid HTTPS destination without credentials."); }
 }
-export async function currentSponsor(placement:Placement) {
-  if (!databaseConfigured()) return null;
-  await connection();
-  try {
+const publicSponsorByPlacement = new Map(placements.map(placement=>[placement,
+  publicDatabaseRead("sponsor_lookup_unavailable",async()=>{
     const [sponsor] = await (await getDb()).query<Sponsor>(
       "SELECT id,name,description,logo,placement FROM noxtez.sponsors WHERE active AND placement=$1 AND starts_at <= now() AND ends_at > now() ORDER BY starts_at DESC,id LIMIT 1",[placement]);
     return sponsor ?? null;
-  } catch (error) { console.error("sponsor_lookup_unavailable",error instanceof Error ? error.name : "unknown"); return null; }
+  },()=>null as Sponsor|null),
+]));
+export async function currentSponsor(placement:Placement) {
+  if (!databaseConfigured()) return null;
+  await connection();
+  return publicSponsorByPlacement.get(placement)?.() ?? null;
 }
 export async function recordSponsor(db:Database,id:string,event:"impression"|"click") {
   const [result] = await db.query<{destination:string}>(
@@ -35,13 +39,17 @@ export async function homeCapacity(db:Database,lock=false) {
   const [row]=await db.query<{value:number}>("SELECT value FROM noxtez.settings WHERE key='home-slots'"+(lock?" FOR UPDATE":""));
   return Number(row?.value??5);
 }
-export async function publicBoard(){
-  if(!databaseConfigured()) return {capacity:5,ads:[] as Sponsor[]};
-  await connection();
+const readPublicBoard=publicDatabaseRead("public_sponsor_board_unavailable",async()=>{
   const db=await getDb();
   const capacity=await homeCapacity(db);
   const ads=await db.query<Sponsor>("SELECT DISTINCT ON (slot) id,slot,name,description,logo,placement FROM noxtez.sponsors WHERE active AND placement='home' AND slot <= $1 AND starts_at<=now() AND ends_at>now() ORDER BY slot,starts_at DESC,id",[capacity]);
   return {capacity,ads};
+},()=>({capacity:0,ads:[] as Sponsor[]}));
+export async function publicBoard(){
+  if(!databaseConfigured()) return {capacity:5,ads:[] as Sponsor[]};
+  await connection();
+  // Never advertise unverified availability during a database outage.
+  return readPublicBoard();
 }
 export function slotNumber(raw:unknown,capacity:number){
   const slot=Number(raw);
