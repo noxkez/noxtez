@@ -7,13 +7,13 @@ This file lists each registered tool once. The public directory filters entries 
 | PDF & Documents | 28 |
 | Images & Design | 20 |
 | Design & Colors | 6 |
-| Audio & Video | 7 |
-| Developer & Code | 47 |
-| Data & Spreadsheets | 65 |
+| Audio & Video | 9 |
+| Developer & Code | 48 |
+| Data & Spreadsheets | 66 |
 | Text & Writing | 29 |
 | Security & Privacy | 5 |
-| Business & Finance | 49 |
-| General Utilities | 70 |
+| Business & Finance | 50 |
+| General Utilities | 72 |
 | Date & Time | 61 |
 | Unit Converters | 61 |
 | Format Checkers | 69 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1008** |
+| **Total** | **1015** |
 
 ## PDF & Documents
 
@@ -99,8 +99,10 @@ This file lists each registered tool once. The public directory filters entries 
 | Audio Fade Editor | `/tools/audio-fade` |
 | Change Audio Speed | `/tools/audio-speed` |
 | Normalize Audio | `/tools/audio-normalize` |
+| Regional Voice Preview | `/tools/regional-voice` |
 | Reverse Audio | `/tools/audio-reverse` |
 | Stereo to Mono | `/tools/audio-mono` |
+| Subtitle Studio | `/tools/subtitle-studio` |
 | Trim Audio | `/tools/audio-trim` |
 | Video Frame Capture | `/tools/video-frame` |
 
@@ -140,6 +142,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Octal to Decimal | `/tools/sheet-oct2dec` |
 | Octal to Hexadecimal | `/tools/sheet-oct2hex` |
 | Parse a Custom Number Base | `/tools/sheet-decimal` |
+| Prompt Output Eval | `/tools/prompt-output-eval` |
 | Query String Builder | `/tools/query-string` |
 | Regular Expression Tester | `/tools/regex` |
 | Roman Numeral Generator | `/tools/sheet-roman` |
@@ -215,6 +218,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Paired Product Sum | `/tools/sheet-sumproduct` |
 | Remove Duplicate CSV Rows | `/tools/csv-dedupe` |
 | Row Count | `/tools/sheet-rows` |
+| Sales Trend Analyzer | `/tools/sales-analysis` |
 | Select Matrix Columns | `/tools/sheet-choosecols` |
 | Select Matrix Rows | `/tools/sheet-chooserows` |
 | Sort a Matrix | `/tools/sheet-sort` |
@@ -300,6 +304,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Interest Portion of a Payment | `/tools/sheet-ipmt` |
 | Internal Rate of Return | `/tools/sheet-irr` |
 | Inventory Reorder Point | `/tools/inventory` |
+| Invoice Batch Review | `/tools/invoice-batch-review` |
 | Invoice Maker | `/tools/invoice-maker` |
 | Loan EMI Calculator | `/tools/loan-emi` |
 | Markup Pricing | `/tools/markup` |
@@ -356,6 +361,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Greeting Card & Wish Maker | `/tools/greeting-card` |
 | Grocery Unit Price | `/tools/grocery` |
 | Hat & Glove Size Chart | `/tools/hat-glove` |
+| Interview Practice | `/tools/interview-practice` |
 | Length Converter | `/tools/unit-convert` |
 | Minesweeper | `/tools/minesweeper` |
 | Morse Code Translator | `/tools/morse` |
@@ -370,6 +376,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Random Number Generator | `/tools/random-number` |
 | Reading Time | `/tools/read-time` |
 | Recipe Portion Scaler | `/tools/recipe` |
+| Résumé Keyword Evidence | `/tools/resume-keyword-evidence` |
 | Road Trip Fuel Cost | `/tools/fuel-cost` |
 | Round Tank Capacity | `/tools/tank` |
 | Rubik's Cube Timer & Scrambler | `/tools/cube-timer` |

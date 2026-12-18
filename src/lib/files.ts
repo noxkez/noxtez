@@ -5,7 +5,7 @@ export const MAX_FILE_BYTES = 25_000_000;
 export const MAX_BATCH_BYTES = 70_000_000;
 export const acceptFor = (formats?: Format[]) => formats?.map(format => ({
   PDF: ".pdf", JPEG: ".jpg,.jpeg", PNG: ".png", WebP: ".webp", JSON: ".json", CSV: ".csv,.tsv,.psv", TEXT: ".txt,.md,.log,.jsonl,.yaml,.yml",
-  HTML: ".html,.htm", XLSX: ".xlsx", DOCX: ".docx", ZIP: ".zip", AUDIO: "audio/*", VIDEO: "video/*",
+  HTML: ".html,.htm", XLSX: ".xlsx", DOCX: ".docx", ZIP: ".zip", SRT: ".srt", VTT: ".vtt", AUDIO: "audio/*", VIDEO: "video/*",
 }[format])).join(",");
 
 export type FileInspection = {
@@ -17,7 +17,7 @@ export type FileInspection = {
 };
 const found = (format:Format,label:string=format):FileInspection => ({format,label});
 const failed = (issue:NonNullable<FileInspection["issue"]>,label:string):FileInspection => ({format:null,issue,label});
-const extensions:Record<string,string> = {pdf:"PDF",png:"PNG",jpg:"JPEG",jpeg:"JPEG",webp:"WebP",xlsx:"Excel workbook (XLSX)",xls:"Excel workbook (XLS)",docx:"Word document (DOCX)",doc:"Word document (DOC)",zip:"ZIP",csv:"CSV",tsv:"TSV",psv:"Pipe-delimited text",html:"HTML",htm:"HTML",json:"JSON"};
+const extensions:Record<string,string> = {pdf:"PDF",png:"PNG",jpg:"JPEG",jpeg:"JPEG",webp:"WebP",xlsx:"Excel workbook (XLSX)",xls:"Excel workbook (XLS)",docx:"Word document (DOCX)",doc:"Word document (DOC)",zip:"ZIP",csv:"CSV",tsv:"TSV",psv:"Pipe-delimited text",html:"HTML",htm:"HTML",json:"JSON",srt:"SubRip captions",vtt:"WebVTT captions"};
 const textExtension = new Set(["txt","md","log","jsonl","yaml","yml"]);
 async function inspectZip(file:File):Promise<FileInspection> {
   // Read filenames from the bounded central directory. Do not inflate entries to classify an upload.
@@ -122,6 +122,12 @@ export async function inspectFile(file: File): Promise<FileInspection> {
     let text:string;
     try{text=new TextDecoder("utf-8",{fatal:true}).decode(prefix,{stream:partial});}
     catch{return failed(maybeText?"encoding":"unsupported",maybeText?"Text is not UTF-8. Save as UTF-8.":"Unsupported file type");}
+    if(/^WEBVTT(?:[ \t\r\n]|$)/.test(text))return found("VTT","WebVTT captions");
+    if(extension==="vtt"||mime==="text/vtt")return failed("invalid","No WebVTT header was found");
+    if(extension==="srt"){
+      if(/^\s*(?:\d+\s*\r?\n)?\s*\d{2,}:[0-5]\d:[0-5]\d,\d{3}\s*-->\s*\d{2,}:[0-5]\d:[0-5]\d,\d{3}/.test(text))return found("SRT","SubRip captions");
+      return failed("invalid","No SubRip cue was found");
+    }
     const looksHtml=/^\s*(?:(?:<!--[\s\S]*?-->\s*)*)(?:<!doctype\s+html\b|<(?:html|head|body|main|article|section|div|p|style|script|meta|title|link|header|footer|span|table|form|ul|ol|h[1-6])\b)/i.test(text);
     if(extension==="html"||extension==="htm"||mime==="text/html"||looksHtml){
       if(!looksHtml&&!/<[a-z][\w:-]*(?:\s[^<>]*|\/?)>/iu.test(text))return failed("invalid","No HTML markup was found");
@@ -157,7 +163,7 @@ export async function detectFile(file: File): Promise<Format | null> {
 export function compatibleTools(list: Tool[], format: Format, bytes: number) {
   return list.filter(tool => tool.formats?.includes(format) && tool.maxBytes >= bytes);
 }
-const regionalCsvTools=new Set(["csv-append","csv-split","csv-delimiters"]);
+const regionalCsvTools=new Set(["csv-append","csv-split","csv-delimiters","sales-analysis"]);
 export function supportsInspectedFile(tool:Tool, file:File, inspected:FileInspection){
   if(!inspected.format||file.size>tool.maxBytes||!tool.formats?.includes(inspected.format))return false;
   if(inspected.format!=="CSV"||inspected.delimiter===",")return true;

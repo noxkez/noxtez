@@ -1,3 +1,4 @@
+import {workflowTools} from "./directory/workflows";
 import { studioTools } from "./directory/studio";
 import { daily,documents } from "./directory/daily";
 import { calculatorTools } from "./directory/calculators";
@@ -26,10 +27,10 @@ export type InputField = { key: string; label: string; type: "number" | "choice"
 const number = (key: string, label: string, value: string): InputField => ({ key, label, type: "number", default: value });
 const choice = (key: string, label: string, choices: string[]): InputField => ({ key, label, type: "choice", choices, default: choices[0] });
 const field = (key: string, label: string, value: string): InputField => ({ key, label, type: "text", default: value });
-export type Format = "PDF" | "PNG" | "JPEG" | "WebP" | "CSV" | "JSON" | "TEXT" | "HTML" | "XLSX" | "DOCX" | "ZIP" | "AUDIO" | "VIDEO";
+export type Format = "PDF" | "PNG" | "JPEG" | "WebP" | "CSV" | "JSON" | "TEXT" | "HTML" | "XLSX" | "DOCX" | "ZIP" | "AUDIO" | "VIDEO" | "SRT" | "VTT";
 export type Definition = {
   id: string; title: string; category: CategoryId; description: string; keywords: string;
-  guide: string; studio?:"office"|"csv-delimiters"|"csv-reshape"|"csv-schema"|"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
+  guide: string; studio?:"sales-analysis"|"prompt-output-eval"|"subtitle-studio"|"invoice-review"|"career"|"regional-voice"|"office"|"csv-delimiters"|"csv-reshape"|"csv-schema"|"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
   fields?: InputField[]; icon?: string; sample?: string; multiple?: boolean; maxFiles?: number; maxInputBytes?: number; maxInputBatchBytes?: number;
 };
 const definitions: Definition[] = [
@@ -75,7 +76,7 @@ const definitions: Definition[] = [
   { id: "csv-schema", title: "CSV Schema Validator", category: "data", description: "Check CSV columns against rules for data types, required values, and uniqueness.", keywords: "csv schema validate spreadsheet import compliance required unique types check date number boolean records quality", guide: "Open a UTF-8, comma-delimited CSV with a header row or paste its contents. Choose data types, required values, and unique values per column, then inspect and export the issue report. Processing runs in your browser.", studio: "csv-schema", output: "CSV issue report" },
   { id:"xlsx-to-csv",title:"Excel Workbook to CSV",category:"data",description:"Preview a worksheet in an Excel .xlsx workbook and export its saved values to CSV.",keywords:"xlsx excel worksheets book spreadsheet viewer converter preview export csv",guide:"Open an unencrypted .xlsx file up to 8 MB, pick a worksheet, then download its saved values. Excel number formats are not applied, dates may be numbers, and formulas are not recalculated.",input:"file",studio:"office",formats:["XLSX"],output:"CSV",maxInputBytes:8_000_000 },
   { id:"docx-text-extractor",title:"Word Document to Text",category:"pdf",description:"Preview, copy, and download the main body text of a Word .docx document.",keywords:"docx word document extract plain text preview copy convert txt",guide:"Open an unencrypted .docx file up to 8 MB. Main-body paragraphs, line breaks, and tabs are preserved. Formatting, images, text boxes, headers, footers, and notes are not included.",input:"file",studio:"office",formats:["DOCX"],output:"TXT",maxInputBytes:8_000_000 },
-  ...studioTools,...documents,...daily,...calculatorTools,...operationTools,
+  ...workflowTools,...studioTools,...documents,...daily,...calculatorTools,...operationTools,
 ];
 
 export type Tool = Definition & {

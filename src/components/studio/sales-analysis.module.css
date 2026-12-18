@@ -1,0 +1,19 @@
+.analysis,.mapping,.results{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;min-width:0}
+.results>*{min-width:0}
+.analysis h2,.analysis p,.summary dl,.summary dd{margin:0}
+.analysis p,.analysis summary,.summary dt,.summary dd:last-child{color:var(--muted);font-size:.9rem;line-height:1.55}
+.mapping,.conclusion,.quality,.summary dl{padding:1rem;background:var(--soft);border:1px solid var(--line);border-radius:14px;min-width:0}
+.fields,.summary{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
+.fields label,.fields select,.fields input{min-width:0;max-width:100%;width:100%}
+.mapping button,.conclusion button{justify-self:start}
+.analysis .hint{font-size:.82rem}
+.summary dd:nth-child(2){font-size:clamp(1.15rem,3vw,1.5rem);font-weight:750;line-height:1.4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.conclusion{display:grid;gap:.65rem;overflow-wrap:anywhere}
+.scroll{overflow:auto;max-width:100%;margin-top:.65rem;border:1px solid var(--line);border-radius:12px}
+.scroll table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.scroll :is(td,th){padding:.65rem;text-align:start;border-bottom:1px solid var(--line)}
+.scroll tr:last-child td,.scroll tbody tr:last-child th{border-bottom:0}
+.scroll tbody th{overflow-wrap:anywhere;min-width:7.5rem;max-width:16rem}
+.scroll td{white-space:nowrap}
+.quality summary{cursor:pointer;font-weight:650}
+.quality p{margin-top:.6rem}

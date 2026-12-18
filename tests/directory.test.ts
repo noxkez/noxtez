@@ -1,3 +1,4 @@
+import {workflowTools} from "../src/lib/directory/workflows";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
@@ -10,7 +11,7 @@ import { runTool } from "../src/engine/run";
 
 const run=(id:string,values:Record<string,string>={},text=getTool(id)?.sample??"",files:File[]=[])=>runTool({id,text,files,values});
 test("registry is searchable and all routes fit owner settings",()=>{
-  assert.equal(tools.length,1008);
+  assert.equal(tools.length,1008+workflowTools.length);
   for (const id of ["csv-delimiters","csv-reshape","csv-reconciliation","csv-schema","csv-split","csv-append"]) assert.equal(getTool(id)?.category,"data",id);
   for(const tool of tools){
     assert.ok(tool.id.length<=48,tool.id);
