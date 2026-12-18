@@ -563,18 +563,64 @@ body .tool-home-stage > .launchpad { min-width:0; }
   }
 }
 
-/* Keep the file picker compact on phones without changing file detection. */
+/* Let the launcher fit its grid column, not the viewport. Sponsors keep their own column. */
+body .tool-home-stage > .launchpad {
+  min-inline-size:0;
+  max-inline-size:100%;
+  min-block-size:clamp(270px, 30vw, 348px);
+}
+body .tool-home-stage > .launchpad:not(:has(.drop-filled)):has(> [role="alert"]) { display:grid; align-content:center; }
+body .tool-home-stage > .launchpad:has(.drop-filled) {
+  display:block;
+  min-block-size:0;
+}
+body .tool-home-stage .launchpad .launch-copy {
+  min-inline-size:0;
+  max-inline-size:100%;
+  padding:clamp(16px, 4.5cqw, 36px);
+}
+body .tool-home-stage .launchpad h1 { overflow-wrap:anywhere; }
+body .tool-home-stage .launchpad .drop-scene {
+  width:42%;
+  --size:min(32cqw,260px);
+}
+body .tool-home-stage .launchpad .hero-actions {
+  display:flex; flex-wrap:wrap; gap:8px;
+}
+body .tool-home-stage .launchpad .hero-actions .button {
+  flex:0 1 auto;
+  min-inline-size:0;
+  max-inline-size:100%;
+  min-height:48px;
+  white-space:normal;
+}
+body .tool-home-stage .launchpad .hero-actions .button svg { flex:none; }
+body .tool-home-stage .launchpad > [role="alert"] {
+  position:static;
+  margin:0 12px 12px;
+  overflow-wrap:anywhere;
+}
+
+@container (max-width:439px) {
+  body .tool-home-stage .launchpad .launch-copy { width:100%; }
+  body .tool-home-stage .launchpad .drop-scene { display:none; }
+}
+@container (max-width:300px) {
+  body .tool-home-stage .launchpad .hero-actions > .button { flex:1 1 100%; justify-content:center; }
+}
+
+/* Keep the phone picker compact and avoid scaling decorative artwork down to unusable controls. */
 @media (max-width:640px) {
   body .tool-home-stage { gap:12px; }
-  body .tool-home-stage .launchpad { min-height:0; border-radius:20px; }
-  body .tool-home-stage .launchpad::before { display:none; }
-  body .tool-home-stage .launchpad > :not(.launch-copy):not(.drop-filled):not(input):not([role="alert"]) { display:none; }
-  body .tool-home-stage .launchpad .launch-copy { width:100%; max-width:none; padding:17px; text-align:left; }
+  body .tool-home-stage > .launchpad { min-block-size:0; border-radius:20px; }
+  body .tool-home-stage .launchpad::before,
+  body .tool-home-stage .launchpad .drop-scene,
   body .tool-home-stage .launchpad .launch-label { display:none; }
+  body .tool-home-stage .launchpad .launch-copy { width:100%; text-align:left; }
   body .tool-home-stage .launchpad h1 { font-size:clamp(22px, 6vw, 30px); line-height:1.12; margin:0; }
   body .tool-home-stage .launchpad .launch-copy p { font-size:14px; line-height:1.45; margin:8px 0 12px; }
-  body .tool-home-stage .launchpad .hero-actions { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin:0; }
-  body .tool-home-stage .launchpad .hero-actions .button { min-height:48px; font-size:14px; }
+  body .tool-home-stage .launchpad .hero-actions { margin:0; }
+  body .tool-home-stage .launchpad .hero-actions .button { font-size:14px; }
   body .tool-home-stage .launchpad .launch-copy small { justify-content:flex-start; margin-top:11px; font-size:12px; }
 }
 
