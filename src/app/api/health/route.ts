@@ -1,10 +1,14 @@
-import { databaseConfigured,getDb } from "@/server/db";
-import { logDatabaseIssue } from "@/server/public-db";
+import { databaseConfigured,getDb,runningOnCloudflare } from "@/server/db";
+import { databaseDeadline,logDatabaseIssue } from "@/server/public-db";
 import { response } from "@/server/http";
 export const dynamic = "force-dynamic";
 export async function GET() {
   if (!databaseConfigured()) return response({status:"ok",database:"disabled"});
-  try { await (await getDb()).query("SELECT 1 FROM noxtez.rooms LIMIT 1");return response({status:"ok",database:"ready"}); }
+  console.info("database_health_probe_started",{adapter:process.env.DATABASE_URL?(runningOnCloudflare()||process.env.NOXTEZ_POSTGRES_TRANSIENT==="1"?"postgres_transient":"postgres_pooled"):"local"});
+  try {
+    await databaseDeadline(async()=>{await (await getDb()).query("SELECT 1 FROM noxtez.rooms LIMIT 1");},6_000);
+    return response({status:"ok",database:"ready"});
+  }
   catch (error) { logDatabaseIssue("database_health_unavailable",error);return response({status:"degraded",database:"unavailable"},503); }
 }
 
