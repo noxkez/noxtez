@@ -8,6 +8,7 @@ import {recordRecent} from "@/lib/personal";
 import {rememberFiles} from "@/lib/local-files";
 import type {EditorProps} from "./studio/common";
 const editors={
+ office:dynamic<EditorProps>(()=>import("./studio/office")),
  "csv-reshape":dynamic<EditorProps>(()=>import("./studio/csv-reshape")),
  "csv-schema":dynamic<EditorProps>(()=>import("./studio/csv-schema")),
  "csv-delimiters":dynamic<EditorProps>(()=>import("./studio/csv-delimiters")),
