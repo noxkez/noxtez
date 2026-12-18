@@ -39,14 +39,14 @@ export default function OfficeEditor({id,files}:EditorProps){
   if(!file)return null;
   const name=file.name.replace(/\.(?:xlsx|docx)$/i,"");
   const shownCols=Math.min(rows?.[0]?.length??0,12);
-  return <div className="visual-settings" aria-label={workbook?"Workbook results":"Extracted document"}>
+  return <div className="visual-settings" style={{minWidth:0}} aria-label={workbook?"Workbook results":"Extracted document"}>
     {sheets.length>0&&<label>Worksheet <select value={selected} onChange={e=>{
       setSelected(Number(e.currentTarget.value));setRows(null);setError("");setBusy(true);
     }}>{sheets.map((sheet,index)=><option key={index} value={index}>{sheet.name}</option>)}</select></label>}
     {busy&&<p role="status">Reading locally…</p>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     {text!==null&&(text?
-      <><label>Document body text<textarea readOnly rows={10} value={text.slice(0,30_000)}/></label>
+      <><label>Document body text<textarea readOnly style={{display:"block",width:"100%",resize:"vertical"}} rows={10} value={text.slice(0,30_000)}/></label>
       {text.length>30_000&&<p>Preview shows the first 30,000 characters. Copy and download include all extracted text.</p>}
       <div className="button-row"><Copy text={text} label="Copy text"/><button className="button button-primary" onClick={()=>save(name+".txt",text)}>Download TXT</button></div></>
       :<p role="status">No extractable body text was found.</p>)}

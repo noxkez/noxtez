@@ -94,27 +94,22 @@ export async function docxText(buffer:ArrayBuffer){
   requireRoot(root,"document","wordprocessingml");
   const body=children(root,"body")[0];
   if(!body) throw badZip();
-  return descendants(body,"p").filter(p=>{
-    for(let ancestor=p.parentElement;ancestor&&ancestor!==body;ancestor=ancestor.parentElement){
-      if(ancestor.namespaceURI===body.namespaceURI&&["del","moveFrom","txbxContent"].includes(ancestor.localName))return false;
-    }
-    return true;
-  }).map(p=>{
-    const pieces:string[]=[];
-    const iterator=p.ownerDocument.createTreeWalker(p,1,{acceptNode(node){
-      const el=node as Element;
-      if(el.namespaceURI!==p.namespaceURI)return 3;
-      if(["p","del","moveFrom","txbxContent"].includes(el.localName))return 2;
-      return 1;
-    }});
-    for(let node=iterator.nextNode();node;node=iterator.nextNode()){
-      const el=node as Element;
-      if(el.localName==="t")pieces.push(el.textContent??"");
-      if(el.localName==="tab")pieces.push("\t");
-      if(el.localName==="br"||el.localName==="cr")pieces.push("\n");
-    }
-    return pieces.join("");
-  }).join("\n");
+  const lines:string[][]=[];
+  let line:string[]|undefined;
+  const iterator=body.ownerDocument.createTreeWalker(body,1,{acceptNode(node){
+    const el=node as Element;
+    if(el.namespaceURI!==body.namespaceURI)return 3;
+    if(["del","moveFrom","txbxContent"].includes(el.localName))return 2;
+    return 1;
+  }});
+  for(let node=iterator.nextNode();node;node=iterator.nextNode()){
+    const el=node as Element;
+    if(el.localName==="p"){line=[];lines.push(line);}
+    if(el.localName==="t")line?.push(el.textContent??"");
+    if(el.localName==="tab")line?.push("\t");
+    if(el.localName==="br"||el.localName==="cr")line?.push("\n");
+  }
+  return lines.map(part=>part.join("")).join("\n");
 }
 export type Sheet = { name:string; path:string };
 export type SheetCell = { text:string; numeric?:boolean };
