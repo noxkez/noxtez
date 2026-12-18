@@ -1,4 +1,4 @@
-import { encodeCsv, parseCsv } from "./csv";
+import { encodeCsv, encodeSpreadsheetData, parseCsv } from "./csv";
 import { formatNumber, numeric, type ToolRequest, type ToolOutput } from "./types";
 
 const toBase64 = (bytes: Uint8Array) => {
@@ -70,7 +70,7 @@ export async function runText({ id, text, values, files }: ToolRequest): Promise
     case "csv-dedupe": {
       const { headers, data } = parseCsv(text);
       const seen = new Set<string>();
-      return { text: encodeCsv([headers, ...data.filter(row => {
+      return { text: encodeSpreadsheetData([headers, ...data.filter(row => {
         const key = JSON.stringify(row);
         if (seen.has(key)) return false;
         seen.add(key);

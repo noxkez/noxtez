@@ -48,12 +48,16 @@ export function encodeCsv(rows: unknown[][], delimiter: CsvDelimiter = ",", reta
 
 // Keep literal signed decimals (including regional comma decimals) intact. Guard
 // expression-like text and leading spreadsheet control characters before export.
-export function convertDelimited(text:string, from:CsvDelimiter, to:CsvDelimiter) {
-  const rows=parseDelimitedRows(text,from);
+export function encodeSpreadsheetData(rows: readonly (readonly string[])[], delimiter: CsvDelimiter = ",") {
   const output=rows.map(row=>row.map(value=>{
     if (/^[+-](?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)(?:e[+-]?[0-9]+)?$/iu.test(value))
       return {toString:()=>value};
     return /^[\t\r\n]/u.test(value) ? "'"+value : value;
   }));
-  return {text:encodeCsv(output,to,true),rows:rows.length};
+  return encodeCsv(output,delimiter,true);
+}
+
+export function convertDelimited(text:string, from:CsvDelimiter, to:CsvDelimiter) {
+  const rows=parseDelimitedRows(text,from);
+  return {text:encodeSpreadsheetData(rows,to),rows:rows.length};
 }
