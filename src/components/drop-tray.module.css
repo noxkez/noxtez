@@ -1,0 +1,45 @@
+.files {
+  display:grid;
+  gap:8px;
+  max-height:clamp(168px, 34vh, 320px);
+  margin:10px 0;
+  padding:2px;
+}
+ul.files li {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  padding:9px 10px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--surface);
+}
+ul.files li > span { min-width:0; display:grid; gap:3px; }
+ul.files b { font-size:1rem; font-weight:750; line-height:1.35; white-space:normal; overflow-wrap:anywhere; }
+ul.files small { font-size:.875rem; line-height:1.4; color:var(--muted); white-space:normal; overflow-wrap:anywhere; }
+.remove {
+  display:grid;
+  place-items:center;
+  width:44px;
+  min-height:44px;
+  border:1px solid var(--strong-line);
+  border-radius:11px;
+  background:var(--soft);
+  color:var(--ink);
+  cursor:pointer;
+}
+.remove:hover { background:var(--surface); border-color:var(--accent); }
+.remove:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+.suggestions, .archive { margin-top:16px; min-width:0; }
+.suggestions h3 { margin:0 0 8px; font-size:1rem; overflow-wrap:anywhere; }
+.suggestions details { margin-top:4px; }
+.suggestions summary { min-height:44px; padding:12px 4px; font-size:.875rem; overflow-wrap:anywhere; cursor:pointer; }
+.archive { padding-top:12px; border-top:1px solid var(--line); }
+.archive p { margin-bottom:8px; }
+.suggestions :global(.match-action), .archive :global(.match-action) {
+  min-width:0;
+  overflow-wrap:anywhere;
+}

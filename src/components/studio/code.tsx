@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Copy, save, type EditorProps } from "./common";
 const examples: Record<string, string> = {
   javascript: "const square=x=>x*x;",
@@ -28,12 +28,25 @@ function infer(x: unknown, depth = 0): string {
     );
   return typeof x;
 }
-export default function Code({ id }: EditorProps) {
+export default function Code({ id, files }: EditorProps) {
   const lang = id.split("-")[0],
     [value, set] = useState(examples[lang]),
     [out, show] = useState(""),
     [error, warn] = useState(""),
     [busy, lock] = useState(false);
+  useEffect(() => {
+    if (id !== "html-format" || !files[0]) return;
+    let active = true;
+    lock(true);
+    set("");
+    show("");
+    warn("");
+    void files[0].arrayBuffer().then((bytes) => new TextDecoder("utf-8", { fatal: true }).decode(bytes)).then(
+      (source) => {if(active)set(source);},
+      () => {if(active)warn("Cannot read this file as UTF-8 HTML.");},
+    ).finally(() => {if(active)lock(false);});
+    return () => {active = false;};
+  }, [id, files]);
   async function run() {
     lock(true);
     warn("");
@@ -79,6 +92,7 @@ export default function Code({ id }: EditorProps) {
           rows={6}
           spellCheck={false}
           maxLength={100000}
+          disabled={busy}
           value={value}
           onChange={(e) => {
             set(e.target.value);

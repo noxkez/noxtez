@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {csvDelimiters,convertDelimited} from "@/engine/csv";
+import {inspectFile} from "@/lib/files";
 import {errorText,save,type EditorProps} from "./common";
 
 type Choice=keyof typeof csvDelimiters;
@@ -18,8 +19,13 @@ export default function CsvDelimiters({files}:EditorProps){
     const token=++request.current;setResult(undefined);setError("");setSource("");setReading(true);
     try{
       if(file.size>limit)throw Error("Choose a file of 1 MB or less.");
-      const value=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
-      if(token===request.current)setSource(value);
+      const [bytes, inspected]=await Promise.all([file.arrayBuffer(),inspectFile(file)]);
+      const value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+      if(token===request.current){
+        setSource(value);
+        const original=(Object.entries(csvDelimiters) as [Choice,string][]).find(([,separator])=>separator===inspected.delimiter)?.[0];
+        if(original){setInput(original);setOutput(original==="comma"?"semicolon":"comma");}
+      }
     }catch(issue){if(token===request.current)setError(errorText(issue));}
     finally{if(token===request.current)setReading(false);}
   }

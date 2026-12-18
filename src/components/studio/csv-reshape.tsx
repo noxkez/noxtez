@@ -1,4 +1,5 @@
 "use client";
+import {readUtf8File} from "@/lib/files";
 import {useEffect,useState} from "react";
 import {parseCsv} from "@/engine/csv";
 import {encodeReshapedCsv,maxReshapeBytes,pivotCsv,unpivotCsv} from "@/engine/csv-reshape";
@@ -26,7 +27,7 @@ export default function CsvReshape({files}:EditorProps){
   }
   useEffect(()=>{
     let current=true;
-    if(files[0])void files[0].text().then(text=>{if(current)configure(text);}).catch(issue=>{if(current)setError(errorText(issue));});
+    if(files[0])void readUtf8File(files[0]).then(text=>{if(current)configure(text);}).catch(issue=>{if(current)setError(errorText(issue));});
     return ()=>{current=false;};
   },[files]);
   function run(){

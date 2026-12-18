@@ -3,16 +3,32 @@ import { DropScene } from "./drop-scene";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, UploadCloud, X } from "lucide-react";
+import { Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, Trash2, UploadCloud } from "lucide-react";
 import { useEffect,useRef, useState } from "react";
-import { categories, getCategory, searchTools, toolPath, type Format, type Tool } from "@/lib/catalog";
-import { compatibleTools, detectFile, fileSize, MAX_BATCH_BYTES, MAX_FILE_BYTES, stageFiles } from "@/lib/files";
+import { categories, getCategory, searchTools, toolPath, type Tool } from "@/lib/catalog";
+import { inspectFile, fileSize, MAX_BATCH_BYTES, stageFiles, supportsInspectedFile, type FileInspection } from "@/lib/files";
 import { usePersonal } from "@/lib/personal";
 import { useCatalog } from "./catalog-context";
 import { ToolIcon } from "./icons";
 import { ToolCard } from "./tool-card";
+import tray from "./drop-tray.module.css";
 
-type Dropped = { file: File; format: Format | null };
+type Dropped = { file: File; inspected: FileInspection };
+const requireTwo = new Set(["pdf-merge","csv-append"]);
+const priority = ["csv-studio","csv-delimiters","csv-append","xlsx-to-csv","docx-text-extractor","html-format","pdf-editor","pdf-reader","pdf-merge","photo-editor","image-convert","audio-trim","video-frame","zip-extract"];
+const score=(tool:Tool)=>{const rank=priority.indexOf(tool.id);return rank<0?priority.length:rank;};
+function individualTools(tools:Tool[],item:Dropped){
+  return tools.filter(tool=>!requireTwo.has(tool.id)&&supportsInspectedFile(tool,item.file,item.inspected)).sort((a,b)=>score(a)-score(b));
+}
+function batchTools(tools:Tool[],items:Dropped[]){
+  return tools.flatMap(tool=>{
+    if(!tool.multiple||!tool.formats)return [];
+    const accepted=items.filter(item=>supportsInspectedFile(tool,item.file,item.inspected));
+    const sets=tool.id==="csv-append"?[",",";","\t","|"].map(delimiter=>accepted.filter(item=>item.inspected.delimiter===delimiter)):[accepted];
+    return sets.filter(set=>set.length>=2&&set.length<=(tool.maxFiles??1)&&set.reduce((n,item)=>n+item.file.size,0)<=(tool.maxInputBatchBytes??MAX_BATCH_BYTES))
+      .map(set=>({tool,files:set.map(item=>item.file)}));
+  }).sort((a,b)=>score(a.tool)-score(b.tool));
+}
 export function UniversalDrop() {
   const tools = useCatalog();
   const router = useRouter();
@@ -21,24 +37,25 @@ export function UniversalDrop() {
   const [items,setItems] = useState<Dropped[]>([]);
   const [busy,setBusy] = useState(false);
   const [issue,setIssue] = useState("");
-  const compatible = items.filter(item => item.format);
-  const batchBytes = items.reduce((sum,item) => sum + item.file.size,0);
-  const matches = items.length === 1 && compatible.length === 1
-    ? compatibleTools(tools,compatible[0].format!,compatible[0].file.size)
-    : tools.filter(tool => tool.multiple && compatible.length === items.length && compatible.length >= 2 && compatible.length <= (tool.maxFiles ?? 1)
-      && batchBytes <= (tool.maxInputBatchBytes ?? MAX_BATCH_BYTES) && compatible.every(item => tool.formats?.includes(item.format!) && item.file.size <= tool.maxBytes));
-  if(items.length===1){
-    const f=items[0].file;
-    if(f.size>0&&f.size<=MAX_FILE_BYTES){
-      const media=f.type.startsWith("audio/")?"audio-":f.type.startsWith("video/")?"video-frame":/\.zip$/i.test(f.name)?"zip-extract":"";
-      if(media)matches.unshift(...tools.filter(t=>t.id.startsWith(media)&&["media","files"].includes(t.studio??"")));
-    }
+  const batchMatches=items.length>1?batchTools(tools,items):[];
+  const perFile=items.map(item=>individualTools(tools,item));
+  const archive=tools.find(tool=>tool.id==="zip-create");
+  const canArchive=archive&&items.length>0&&items.length<=(archive.maxFiles??1)
+    &&items.every(({file})=>file.size>0&&file.size<=archive.maxBytes)
+    &&items.reduce((n,item)=>n+item.file.size,0)<=(archive.maxInputBatchBytes??MAX_BATCH_BYTES);
+  function action(tool:Tool,files:File[],caption=tool.title,key=tool.id){
+    const category=getCategory(tool.category);
+    return <button type="button" className={"button match-action tone-"+category?.color} key={key}
+      onClick={()=>{stageFiles(tool.id,files);router.push(toolPath(tool.id));}}>
+      <ToolIcon name={tool.icon??category?.icon??"grid"} size={19}/>{caption}</button>;
   }
-  const zip=tools.find(t=>t.id==="zip-create");
-  if(zip&&items.length&&items.every(({file})=>file.size>0&&file.size<=zip.maxBytes)&&batchBytes<=MAX_BATCH_BYTES)matches.push(zip);
-  if (items.length > 1 && compatible.every(item => item.format === "CSV")) {
-    const append = matches.findIndex(tool => tool.id === "csv-append");
-    if (append > 0) matches.unshift(...matches.splice(append,1));
+  function noTools(item:Dropped) {
+    const {format,issue}=item.inspected;
+    if(issue)return "No processing tools for this file.";
+    const candidates=tools.filter(tool=>!requireTwo.has(tool.id)&&format&&tool.formats?.includes(format));
+    if(candidates.length&&candidates.every(tool=>item.file.size>tool.maxBytes))
+      return "This file exceeds the available tool limit ("+fileSize(Math.max(...candidates.map(tool=>tool.maxBytes)))+").";
+    return format?"No enabled tool can process this file.":"No compatible tool.";
   }
   function handleText(text:string){
     if(!text.trim())return setIssue("The clipboard contains no text or files.");
@@ -47,7 +64,8 @@ export function UniversalDrop() {
       stageFiles("hex-color-picker",[new File([text.trim()],"color.txt",{type:"text/plain"})]);router.push("/tools/hex-color-picker");return;
     }
     if(/^[\[{]/.test(text.trim())){try{JSON.parse(text);ext="json";}catch{ext="txt";}}
-    else if(/^[^\n]*,.*\r?\n[^\n]*,/.test(text))ext="csv";
+    else if(/^\s*(?:<!doctype\s+html|<[a-z][\w-]*[\s>])/i.test(text))ext="html";
+    else if(/^[^\n]*[,;\t].*\r?\n[^\n]*[,;\t]/.test(text))ext="csv";
     void add([new File([text],"clipboard."+ext,{type:"text/plain"})]);
   }
   useEffect(()=>{
@@ -76,10 +94,7 @@ export function UniversalDrop() {
     setIssue(selected.length + items.length > 12 ? "The file tray holds up to 12 files." : "");
     setBusy(true);
     try {
-      const inspected = await Promise.all(selected.slice(0,12).map(async file => {
-        try { return { file, format: await detectFile(file) }; }
-        catch { return { file, format:null }; }
-      }));
+      const inspected = await Promise.all(selected.slice(0,12).map(async file=>({file,inspected:await inspectFile(file)})));
       setItems(previous => [...previous,...inspected].slice(0,12));
     } finally { setBusy(false); }
   }
@@ -91,9 +106,21 @@ export function UniversalDrop() {
       <div className="hero-actions"><button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={busy}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
       <button className="button button-outline" type="button" disabled={busy} onClick={()=>void paste()}><Clipboard size={16}/>Paste</button></div>
       <small><ShieldCheck size={15}/> Your files stay on this device</small>
-    </div><DropScene/></> : <div className="drop-filled"><div className="split-line"><h2 id="file-drop-title">Your files</h2><button className="icon-button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19}/></button></div><ul className="file-list">{items.map(({file,format},index) => <li key={file.name + index}><span><b>{file.name}</b><small>{file.size > MAX_FILE_BYTES ? "Over 25 MB" : !file.size ? "Empty file" : format ? format + " · " + fileSize(file.size) : "File"}</small></span><button className="icon-button" aria-label={"Remove " + file.name} onClick={() => setItems(items.filter((_,i) => index !== i))}><X size={16}/></button></li>)}</ul>
-      <div className="processor-actions"><button className="button button-outline action-small" type="button" onClick={()=>{setItems([]);setIssue("");}}>Clear tray</button><button className="button button-outline action-small" type="button" onClick={()=>void paste()}>Paste more</button></div>
-      {matches.length > 0 ? <div className="drop-matches">{matches.map(tool => <button className={"button match-action tone-"+getCategory(tool.category)!.color} key={tool.id} onClick={() => { stageFiles(tool.id,items.map(item => item.file)); router.push(toolPath(tool.id)); }}><ToolIcon name={tool.icon??getCategory(tool.category)!.icon} size={19}/>{tool.title}</button>)}</div> : <p className="muted small">Choose a supported file or a compatible batch.</p>}
+    </div><DropScene/></> : <div className="drop-filled"><div className="split-line"><h2 id="file-drop-title">Your files</h2><button className="icon-button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19}/></button></div><ul className={"file-list "+tray.files} aria-label="Files in the tray">{items.map(({file,inspected},index) => <li key={file.name + index}><span><b>{file.name}</b><small>{inspected.label}{file.size>0?" · "+fileSize(file.size):""}</small></span><button className={tray.remove} type="button" aria-label={"Remove " + file.name} onClick={() => setItems(current=>current.filter((_,i) => index !== i))}><Trash2 size={21} aria-hidden="true"/></button></li>)}</ul>
+      <div className="processor-actions"><button className="button button-outline action-small" type="button" onClick={()=>{setItems([]);setIssue("");}} disabled={busy}>Clear tray</button><button className="button button-outline action-small" type="button" onClick={()=>void paste()} disabled={busy}>Paste more</button></div>
+      {batchMatches.length>0&&<div className={"drop-batch-tools "+tray.suggestions} role="group" aria-label="Batch tools"><h3>Batch tools</h3><div className="drop-matches">
+        {batchMatches.map(({tool,files},index)=>action(tool,files,files.length===items.length?tool.title:tool.title+" ("+files.map(file=>file.name).join(", ")+")",tool.id+index))}
+      </div></div>}
+      {items.map((item,index)=>{
+        const matches=perFile[index];
+        return <div className={"drop-file-tools "+tray.suggestions} role="group" aria-label={"Tools for "+item.file.name} key={item.file.name+"-"+index}>
+          <h3>{items.length===1?"Suggested tools":item.file.name}</h3>
+          {matches.length>0?<div className="drop-matches">{matches.slice(0,items.length===1?matches.length:3).map(tool=>action(tool,[item.file]))}</div>:<p className="muted small">{noTools(item)}</p>}
+          {items.length>1&&matches.length>3&&<details><summary>More tools for {item.file.name}</summary><div className="drop-matches">{matches.slice(3).map(tool=>action(tool,[item.file]))}</div></details>}
+        </div>;
+      })}
+      {canArchive&&archive&&<div className={"drop-archive-action "+tray.archive}><p className="muted small">Only need to bundle the selected files?</p>{action(archive,items.map(item=>item.file),"Package as ZIP")}</div>}
+
     </div>}
     {issue && <p role="alert" className="small danger">{issue}</p>}
 

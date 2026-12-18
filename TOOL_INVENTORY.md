@@ -4,12 +4,12 @@ This file lists each registered tool once. The public directory filters entries 
 
 | Category | Tools |
 | --- | ---: |
-| PDF & Documents | 27 |
+| PDF & Documents | 28 |
 | Images & Design | 20 |
 | Design & Colors | 6 |
 | Audio & Video | 7 |
 | Developer & Code | 47 |
-| Data & Spreadsheets | 64 |
+| Data & Spreadsheets | 65 |
 | Text & Writing | 29 |
 | Security & Privacy | 5 |
 | Business & Finance | 49 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1006** |
+| **Total** | **1008** |
 
 ## PDF & Documents
 
@@ -54,6 +54,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Split PDF | `/tools/pdf-split` |
 | Text to PDF | `/tools/text-to-pdf` |
 | Watermark PDF | `/tools/pdf-watermark` |
+| Word Document to Text | `/tools/docx-text-extractor` |
 
 ## Images & Design
 
@@ -194,6 +195,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Distinct Spreadsheet Values | `/tools/sheet-unique` |
 | Drop Matrix Rows and Columns | `/tools/sheet-drop` |
 | Exact Match Position | `/tools/sheet-match` |
+| Excel Workbook to CSV | `/tools/xlsx-to-csv` |
 | First Matching Condition | `/tools/sheet-ifs` |
 | Horizontal Lookup | `/tools/sheet-hlookup` |
 | Join Tables Horizontally | `/tools/sheet-hstack` |

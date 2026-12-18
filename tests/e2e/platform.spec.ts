@@ -75,7 +75,7 @@ test("universal file staging and real downloadable PDF merge",async ({page}) => 
   await picker.setInputFiles(await tinyPdf("first.pdf",290));
   await expect(page.getByRole("button",{name:"Add more files"})).toBeVisible();
   await picker.setInputFiles({name:"bad.pdf",mimeType:"application/pdf",buffer:Buffer.from("no pdf signature")});
-  await expect(page.locator(".processor-input").getByRole("alert")).toContainText("supported file format");
+  await expect(page.locator(".processor-input").getByRole("alert")).toContainText("Does not match a valid PDF file");
   await expect(page.getByText("first.pdf",{exact:true})).toBeVisible();
   await picker.setInputFiles(await tinyPdf("second.pdf",320));
   await expect(page.getByText("second.pdf",{exact:true})).toBeVisible();

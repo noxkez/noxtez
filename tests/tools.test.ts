@@ -57,7 +57,7 @@ const cases:Record<string,()=>Promise<ToolOutput>> = {
 test("live registry has valid routes, categories, metadata and exercised tool IDs",() => {
   const ids = tools.map(tool => tool.id);
   assert.equal(new Set(ids).size,ids.length);
-  const browserCases = ["image-compress","image-convert","image-resize","image-rotate","image-info","qr-code","csv-reconciliation","csv-reshape","csv-schema","csv-delimiters"];
+  const browserCases = ["xlsx-to-csv","docx-text-extractor","image-compress","image-convert","image-resize","image-rotate","image-info","qr-code","csv-reconciliation","csv-reshape","csv-schema","csv-delimiters"];
   assert.deepEqual([...ids].sort(),[...Object.keys(cases),...browserCases,...studioTools.map(t=>t.id),...operations.keys(),...[...daily,...documents,...calculators].map(t=>t.id)].sort());
   for (const tool of tools) {
     assert.match(tool.id,/^[a-z0-9-]+$/); assert.ok(categories.some(category => category.id===tool.category));
@@ -116,7 +116,7 @@ test("malformed and oversized files, malformed input, and invalid ranges fail sa
   assert.throws(() => pageIndices("1,1",5),/at most once/);
   assert.throws(() => pageIndices("2-9",5),/ascending ranges/);
   await assert.rejects(start("json-format","{broken"),SyntaxError);
-  await assert.rejects(start("pdf-info","",{},[new File(["%PDF-foobar"],"bad.pdf")]),/Unable to read/);
+  await assert.rejects(start("pdf-info","",{},[new File(["%PDF-foobar"],"bad.pdf")]),/valid PDF file/);
   await assert.rejects(start("pdf-merge","",{},[await pdf(1)]),/at least two/);
   await assert.rejects(validateFiles(tools.find(tool => tool.id==="checksum")!,[new File([new Uint8Array(25_000_001)],"large")]),/size limit/);
   await assert.rejects(start("base64","wyg=",{mode:"Decode"}),/valid standard Base64/);

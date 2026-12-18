@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {ArrowDown,ArrowUp,Download,FileArchive} from "lucide-react";
+import {inspectFile} from "@/lib/files";
 import type {CsvDelimiter} from "@/engine/csv";
 import {appendCsvFiles,csvSplitColumns,splitCsvFile,CSV_BATCH_TOTAL_BYTES,type CsvPart} from "@/engine/csv-file-batch";
 import {save,errorText,type EditorProps} from "./common";
@@ -31,10 +32,10 @@ export default function CsvFileBatch({id,files}:EditorProps) {
       return;
     }
     void Promise.all(files.map(async file=>{
-      const bytes = await file.arrayBuffer();
-      try { return {name:file.name,text:new TextDecoder("utf-8",{fatal:true}).decode(bytes)}; }
+      const [bytes,inspect] = await Promise.all([file.arrayBuffer(),inspectFile(file)]);
+      try { return {name:file.name,text:new TextDecoder("utf-8",{fatal:true}).decode(bytes),delimiter:inspect.delimiter}; }
       catch { throw new Error(file.name+" is not valid UTF-8. Re-save it as UTF-8 and select it again."); }
-    })).then(items=>{if(active)setSources(items);},error=>{if(active)setFileError(errorText(error));});
+    })).then(items=>{if(active){setSources(items);if(items[0]?.delimiter)setDelimiter(items[0].delimiter);}},error=>{if(active)setFileError(errorText(error));});
     return ()=>{active=false;revision.current++;};
   },[files]);
 
@@ -104,7 +105,7 @@ export default function CsvFileBatch({id,files}:EditorProps) {
     <div className="visual-row">
       <label className="field grow">Delimiter
         <select value={delimiter} onChange={event=>{setDelimiter(event.target.value as CsvDelimiter);setGroupColumn("");resetResult();}}>
-          <option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value={"\t"}>Tab</option>
+          <option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value={"\t"}>Tab</option><option value="|">Pipe (|)</option>
         </select>
       </label>
       {split ? <label className="field grow">Split method

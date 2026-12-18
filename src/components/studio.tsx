@@ -8,6 +8,7 @@ import {recordRecent} from "@/lib/personal";
 import {rememberFiles} from "@/lib/local-files";
 import type {EditorProps} from "./studio/common";
 const editors={
+ office:dynamic<EditorProps>(()=>import("./studio/office")),
  "csv-reshape":dynamic<EditorProps>(()=>import("./studio/csv-reshape")),
  "csv-schema":dynamic<EditorProps>(()=>import("./studio/csv-schema")),
  "csv-delimiters":dynamic<EditorProps>(()=>import("./studio/csv-delimiters")),
@@ -44,7 +45,7 @@ export function Studio({tool}:{tool:Tool}){
   const Editor=editors[tool.studio!];
   const accept=tool.id==="zip-extract"?".zip":tool.studio==="media"?(tool.id==="video-frame"?"video/*":"audio/*"):acceptFor(tool.formats);
   const fileLabel=tool.studio==="media"?(tool.id==="video-frame"?"a video":"an audio file"):tool.id==="zip-extract"?"a ZIP archive":tool.formats?.join(", ")??"files";
-  const ready=files.length || !tool.input || tool.id==="text-to-pdf" || tool.category==="data";
+  const ready=files.length || !tool.input || ["text-to-pdf","html-format"].includes(tool.id) || tool.category==="data";
   return <div className="visual-studio panel" onDragOver={e=>{if(tool.input==="file")e.preventDefault();}} onDrop={e=>{if(tool.input==="file"){e.preventDefault();void add(Array.from(e.dataTransfer.files));}}}>
     {tool.input==="file"&&<div className={"visual-loader "+(files.length?"loaded":"")}>
       <input ref={picker} hidden aria-label="Open local file" type="file" accept={accept} multiple={tool.multiple} onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value="";}}/>

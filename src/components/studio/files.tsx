@@ -1,4 +1,5 @@
 "use client";
+import {readUtf8File} from "@/lib/files";
 import {useEffect,useState,useRef} from "react";
 import CsvFileBatch from "./csv-file-batch";
 import {parseCsv,encodeCsv} from "@/engine/csv";
@@ -52,7 +53,7 @@ function Table({id,files}:EditorProps){
    if(headers.length>50||data.length>2000||data.length*headers.length>20000)throw Error("Use up to 50 columns, 2,000 rows and 20,000 cells.");
    if(visual&&(!data.length||data.length>40||data.some(r=>!r[1]?.trim()||!Number.isFinite(Number(r[1])))))throw Error("Provide up to 40 rows with numeric values in column two.");
  }catch(e){problem=errorText(e);}
- useEffect(()=>{if(files[0])void files[0].text().then(setSource).catch(e=>setIssue(errorText(e)));},[files]);
+ useEffect(()=>{if(files[0])void readUtf8File(files[0]).then(setSource).catch(e=>{setSource("");setIssue(errorText(e));});},[files]);
  useEffect(()=>{
    if(!visual||!ref.current||problem)return;
    const ctx=ref.current.getContext("2d")!;ctx.fillStyle="#faf7ed";ctx.fillRect(0,0,1200,700);
@@ -94,7 +95,7 @@ function Printable({id,files}:EditorProps){
  const title=receipt?"Receipt":quote?"Quotation":"Invoice";
  const [text,type]=useState(""),[err,issue]=useState(""),[rows,setRows]=useState([["", "1","0"]]),[tax,setTax]=useState(0);
  const [currency,money]=useState("INR");
- useEffect(()=>{if(files[0])void files[0].text().then(type);},[files]);
+ useEffect(()=>{if(files[0])void readUtf8File(files[0]).then(type).catch(e=>{type("");issue(errorText(e));});},[files]);
  const net=rows.reduce((total,[,q,p])=>total+Number(q)*Number(p),0);
  const amount=currency+" "+(net*(1+tax/100)).toFixed(2);
  async function submit(form:HTMLFormElement){

@@ -1,6 +1,6 @@
 # Noxtez
 
-A Next.js and TypeScript workspace with [1,006 registered tools](TOOL_INVENTORY.md) in 17 categories, public community rooms, sponsor placements, an owner dashboard, and Tez tool guidance.
+A Next.js and TypeScript workspace with [1,008 registered tools](TOOL_INVENTORY.md) in 17 categories, public community rooms, sponsor placements, an owner dashboard, and Tez tool guidance.
 
 ## Run locally
 

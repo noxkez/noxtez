@@ -113,12 +113,12 @@ const hints:Record<Studio,string>={
   media:"Choose a file supported by this browser, up to 25 MB. Audio clips are limited to ten minutes."
 };
 export const studioTools:Definition[]=entries.map(([category,studio,id,title,description,output])=>{
-  const formats:Definition["formats"]=studio==="photo"?["PNG","JPEG","WebP"]:(studio==="pdf"||studio==="advanced")?["PDF"]:id.startsWith("csv-")||id==="chart-studio"?["CSV"]:id==="text-to-pdf"?["TEXT"]:undefined;
+  const formats:Definition["formats"]=studio==="photo"?["PNG","JPEG","WebP"]:(studio==="pdf"||studio==="advanced")?["PDF"]:id.startsWith("csv-")||id==="chart-studio"?["CSV"]:id==="text-to-pdf"?["TEXT"]:id==="html-format"?["HTML"]:id==="zip-extract"?["ZIP"]:studio==="media"?[id==="video-frame"?"VIDEO":"AUDIO"]:undefined;
   const batchCsv=id==="csv-split"||id==="csv-append";
   const append=id==="csv-append";
   const aliases=id==="csv-split"?" split chunk partition batch group divide separate":append?" append stack concatenate combine merge union bulk":"";
   return {id,studio,title,category,description,formats,output,keywords:(id+" "+title+" "+description+aliases).toLowerCase(),
     input:formats||studio==="media"||id.startsWith("zip-")?"file":undefined,
     guide:description+" "+(batchCsv?(append?"Select 2–12 UTF-8 files, choose how to handle different headers, then download the result. The total input limit is 8 MB.":"Select a UTF-8 CSV, choose rows per file or a grouping column, then download parts individually or as a ZIP.")+" Your files stay in this tab.":hints[studio]),
-    maxInputBytes:batchCsv?4_000_000:undefined,maxInputBatchBytes:append?8_000_000:undefined,multiple:append||id==="zip-create",maxFiles:append?12:id==="zip-create"?40:1};
+    maxInputBytes:batchCsv?4_000_000:id==="html-format"?100_000:undefined,maxInputBatchBytes:append?8_000_000:undefined,multiple:append||id==="zip-create",maxFiles:append?12:id==="zip-create"?40:1};
 });
