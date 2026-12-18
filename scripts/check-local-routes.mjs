@@ -26,8 +26,9 @@ await Promise.all(Array.from({length:3},async()=>{
 }));
 if(failures.length){console.error(failures.slice(0,10));process.exitCode=1;}
 console.log(routes.length-failures.length,"tool workspaces rendered successfully out of",routes.length);
-for(const path of ["/","/tools","/about","/privacy","/terms","/contact","/community","/owner","/tez","/saved","/settings","/recent"]){
-  const html=await get(path);
-  if(path==="/owner"&&!html.includes("Owner access key"))throw Error("Owner sign-in form unavailable.");
-}
-console.log("Main pages and owner sign-in loaded.");
+for(const path of ["/","/tools","/about","/privacy","/terms","/contact","/community","/tez","/saved","/settings","/recent"]) await get(path);
+console.log("Main pages loaded.");
+const owner=await fetch(new URL("/owner",origin),{redirect:"error"});
+if(owner.status===404&&!process.argv.includes("--require-owner")) console.log("Owner sign-in disabled in this local configuration.");
+else if(!owner.ok||!(await owner.text()).includes("Owner email")) throw Error("Owner sign-in form unavailable.");
+else console.log("Owner sign-in loaded.");

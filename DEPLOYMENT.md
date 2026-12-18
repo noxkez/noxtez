@@ -1,7 +1,7 @@
 # Deployment
 
 1. Provision PostgreSQL 15 or newer. Create separate migration and runtime roles, configure TLS, and run **pnpm migrate**. See [database setup](DATABASE.md).
-2. Set the environment variables from **.env.example** through your host’s secret store. Set **SITE_URL** to the exact public HTTPS origin and disable **NOXTEZ_LOCAL_DB**. Configure owner key and authenticator secret out of band. Enable general AI only after verifying your model and cost limits. Run **pnpm env:check --production** before deployment.
+2. Set the environment variables from **.env.example** through your host’s secret store. Set **SITE_URL** to the exact public HTTPS origin and disable **NOXTEZ_LOCAL_DB**. If enabling the owner workspace, follow [Owner setup](OWNER_AUTH.md) for Supabase Auth, its single permitted user UUID and TOTP. Enable general AI only after verifying your model and cost limits. Run **pnpm env:check --production** before deployment.
 3. Install dependencies from the lockfile, typecheck, run unit and browser tests, and build. Deploy with **pnpm start** on a Node.js host.
 4. Place a TLS-enabled reverse proxy in front of the application. Cache **/_next/static/** assets at the CDN. Keep API responses, owner routes and stream responses out of shared CDN caches. Forward the original site scheme and disable buffering for SSE and inference streams.
 5. Test **/api/health**, public tools, community messages across two sessions, a staged sponsor placement, unauthorized and authorized owner requests, and Tez settings. Configure structured log collection, health probes and database backup monitoring before opening public traffic.

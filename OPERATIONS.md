@@ -9,6 +9,6 @@ Use encrypted database backups. Test restoration on a separate instance and veri
 
 ## Local owner access
 
-Use the loopback address in **SITE_URL** for all browser actions. When owner credentials are configured, **/owner** requires **OWNER_ACCESS_KEY** and a six-digit authenticator code. Manually add **OWNER_TOTP_SECRET** as a time-based key to your authenticator. Keep the local environment file private. Provision fresh credentials for a hosted instance.
+Use the loopback address in **SITE_URL** for browser actions. Configure [Supabase owner sign-in](OWNER_AUTH.md) to access **/owner** in a local preview. Otherwise it returns 404 and public tools still work. Keep the local environment file private. The route smoke check accepts an unconfigured owner workspace by default; add `--require-owner` for an authenticated deployment preview.
 
 The Sponsors section shows currently active campaigns per placement and a private inquiry queue. An inquiry never activates an ad automatically. Remove old inquiries when they are no longer needed.

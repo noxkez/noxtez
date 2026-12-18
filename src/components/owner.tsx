@@ -91,7 +91,8 @@ function TezEditor({ state,submit }: { state:State;submit:Submit }) {
    </Editor><div className="panel info-panel"><h2>Daily model usage</h2><p>Estimated costs use tokens reported by the provider and the current configured rates for each completed request.</p>{state.usage.length ? <div className="result-table"><table><thead><tr>{["UTC date","Requests","Success","Errors","Stopped","Input","Output","Est. USD"].map(item => <th scope="col" key={item}>{item}</th>)}</tr></thead><tbody>{state.usage.map(item => <tr key={item.day}><td>{item.day}</td><td>{item.reserved}</td><td>{item.succeeded}</td><td>{item.failed}</td><td>{item.cancelled}</td><td>{item.input_tokens}</td><td>{item.output_tokens}</td><td>{(Number(item.estimated_microusd)/1_000_000).toFixed(4)}</td></tr>)}</tbody></table></div> : <p>No inference requests to show.</p>}</div></>;
 }
 
-export function Owner({ signedIn }: { signedIn:boolean }) {
+export function Owner({ signedIn,enrollmentEnabled }: { signedIn:boolean;enrollmentEnabled:boolean }) {
+  const [setup,setSetup]=useState<{factorId:string;secret:string}>();
   const [booking,setBooking]=useState<State["inquiries"][number]>();
   const [filter,setFilter] = useState("");
   const [access,setAccess] = useState(signedIn);
@@ -124,11 +125,31 @@ export function Owner({ signedIn }: { signedIn:boolean }) {
   };
   function login(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget,data = new FormData(form);
-    void submit({ action:"login",key:String(data.get("key")).trim(),code:String(data.get("code")).replace(/\s/g,"") }).then(ok => { if (ok) form.reset(); });
+    const form=event.currentTarget,data=new FormData(form);
+    void submit({action:"login",email:String(data.get("email")).trim(),password:String(data.get("password")),code:String(data.get("code")).replace(/\s/g,""),factorId:setup?.factorId}).then(ok=>{if(ok){form.reset();setSetup(undefined);}});
+  }
+  async function enroll(form:HTMLFormElement){
+    if(busy||!enrollmentEnabled||setup)return;
+    if(!form.querySelector<HTMLInputElement>('[name="email"]')?.reportValidity()||!form.querySelector<HTMLInputElement>('[name="password"]')?.reportValidity())return;
+    const data=new FormData(form);
+    setBusy(true);setError("");
+    try{
+      const result=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"enroll",email:data.get("email"),password:data.get("password")})});
+      const value=await result.json();
+      if(!result.ok||!value.factorId||!value.secret)throw new Error(value.error||"Could not enroll your authenticator.");
+      setSetup({factorId:value.factorId,secret:value.secret});
+    }catch(issue){setError(issue instanceof Error?issue.message:"Could not enroll your authenticator.");}
+    finally{
+      const password=form.querySelector<HTMLInputElement>('[name="password"]');if(password)password.value="";
+      setBusy(false);
+    }
   }
   if (!access) return <form className="panel stack-form owner-login" onSubmit={login}>
-    <h2>Owner sign-in</h2><p>Enter your access key and the current six digits from your authenticator. Each code works once. If it expired, wait for a fresh code and check automatic time on your phone.</p><details className="pair-help"><summary>Set up your authenticator</summary><p>For the local preview, run <code>pnpm owner:pair</code> in a private terminal inside the project. Scan the QR code with an authenticator app, then close that terminal. Use your separate owner access key with the six-digit code. Never share the QR code.</p></details>{field("key","Owner access key","","password",true)}
+    <h2>Owner sign-in</h2><p>Use the email and password for your owner account, plus the current six digits from your authenticator.</p>
+    <label className="field"><span>Owner email</span><input type="email" name="email" maxLength={254} autoComplete="username" required/></label>
+    <label className="field"><span>Password</span><input type="password" name="password" maxLength={512} autoComplete="current-password" required/></label>
+    {enrollmentEnabled&&!setup&&<button className="button button-outline" type="button" disabled={busy} onClick={event=>{if(event.currentTarget.form)void enroll(event.currentTarget.form);}}>Set up authenticator</button>}
+    {setup&&<div className="panel info-panel"><h3>Add Noxtez Owner to your authenticator</h3><p>Choose manual setup or enter a setup key. Select time based, SHA-1, six digits, and 30 seconds if asked. Never share this key. Then re-enter your password and enter the code below to finish.</p><label className="field"><span>Authenticator setup key</span><input readOnly value={setup.secret} autoComplete="off" spellCheck={false}/></label></div>}
     <label className="field"><span>Authenticator code</span><input name="code" type="text" inputMode="numeric" onChange={e=>{e.target.value=e.target.value.replace(/\s/g,"")}} pattern="[0-9]{6}" required autoComplete="one-time-code"/></label>
     {error && <p role="alert" className="form-error">{error}</p>}
     <button className="button button-primary" type="submit" disabled={busy}>Sign in</button>

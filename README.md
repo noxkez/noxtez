@@ -21,7 +21,7 @@ Public tools and Tez catalog guidance also work with the database disabled. The 
 
 ## Owner access
 
-Use **/owner**. For the local preview, run **pnpm owner:pair** in a private interactive terminal in the project folder. Scan the QR code with your authenticator, close the terminal, and enter the **OWNER_ACCESS_KEY** from your private **.env.local** along with the current six-digit code. Keep the QR and both configuration values private. Allow automatic time synchronization. A code expires every 30 seconds and each accepted code can be used once.
+See [Owner setup](OWNER_AUTH.md) for configuring your single pre-created Supabase Auth user, enrolling your authenticator, and signing into **/owner**. Email/password and a verified six-digit code are required.
 
 ## New workflows
 

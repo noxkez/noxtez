@@ -1,11 +1,10 @@
 import { expect,test } from "@playwright/test";
-import { totpAt } from "../../src/server/auth";
 
 test("owner can add ad slots and the new capacity appears on the homepage",async ({page}) => {
   await page.goto("/owner");
-  await page.getByLabel("Owner access key").fill("noxtez-test-only-owner-access-key-example-123!");
-  // Use the previous valid window so the main platform test can use the current one.
-  await page.getByLabel("Authenticator code").fill(totpAt("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",Math.floor(Date.now()/30_000)-1));
+  await page.getByLabel("Owner email").fill("owner@example.test");
+  await page.getByLabel("Password",{exact:true}).fill("synthetic-password-owner-test");
+  await page.getByLabel("Authenticator code").fill("123456");
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await page.getByRole("button",{name:"Sponsors",exact:true}).click();
   const form=page.getByRole("form",{name:"Homepage ad slots"});

@@ -1,7 +1,6 @@
 import {workflowTools} from "../../src/lib/directory/workflows";
 import { test, expect } from "@playwright/test";
 import { studioTools } from "../../src/lib/directory/studio";
-import { totpAt } from "../../src/server/auth";
 test.describe.configure({ timeout: 200000 });
 test.use({ actionTimeout: 15000 });
 test("every personal utility produces a meaningful result on mobile", async ({ page }) => {
@@ -112,13 +111,13 @@ test("playable boards, timers, generators and tournament winners", async ({ page
 test("owner signs in from localhost with same-port origin and a spaced code", async ({ page, baseURL }) => {
   const host = baseURL!.replace("127.0.0.1", "localhost");
   await page.goto(host + "/owner");
-  const code = totpAt("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", Math.floor(Date.now() / 30000));
-  await page.getByLabel("Owner access key").fill("  noxtez-test-only-owner-access-key-example-123! ");
-  await page.getByLabel("Authenticator code").fill(code.slice(0, 3) + " " + code.slice(3));
+  await page.getByLabel("Owner email").fill("owner@example.test");
+  await page.getByLabel("Password",{exact:true}).fill("synthetic-password-owner-test");
+  await page.getByLabel("Authenticator code").fill("123 456");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sponsors", exact: true })).toBeVisible();
   await page.getByText("Sign out", { exact: true }).click();
-  await expect(page.getByLabel("Owner access key")).toBeVisible();
+  await expect(page.getByLabel("Owner email")).toBeVisible();
 });
 test("white, one-click black, all tools and local preferences", async ({ page }) => {
   await page.goto("/");

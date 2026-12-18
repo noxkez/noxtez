@@ -13,7 +13,6 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node scripts/local-assets.mjs && tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
-    "owner:pair": "node --env-file=.env.local scripts/pair-owner.mjs",
     "migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
     "env:check": "node --env-file-if-exists=.env.local scripts/check-env.mjs"
   },

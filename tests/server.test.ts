@@ -6,8 +6,8 @@ import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { pgliteAdapter,migrationPath } from "../src/server/db";
 import { communityAction,createProfile,deleteProfile,messages,publicProfile,rooms } from "../src/server/community";
-import { body,rateLimit,requireOrigin } from "../src/server/http";
-import { insertSession,totpAt,verifyOwner } from "../src/server/auth";
+import { body,hash,rateLimit,requireOrigin } from "../src/server/http";
+import { insertSession,adminWithToken } from "../src/server/auth";
 import { ownerAction } from "../src/server/owner";
 import { recordSponsor,secureDestination } from "../src/server/sponsors";
 import { readTurns,streamProvider } from "../src/server/tez-provider";
@@ -84,21 +84,26 @@ test("real PostgreSQL schema enforces backend isolation, identity, moderation an
   } finally { await engine.close(); }
 });
 
-test("owner authenticator accepts a valid one-time code once",async () => {
-  const engine = new PGlite();
-  const oldSecret = process.env.OWNER_TOTP_SECRET,oldKey = process.env.OWNER_ACCESS_KEY;
-  process.env.OWNER_TOTP_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
-  process.env.OWNER_ACCESS_KEY = "synthetic-owner-key-at-least-thirty-two-characters";
-  try {
+test("legacy owner session hashes never grant access under Supabase auth",async()=>{
+  const engine=new PGlite();
+  const keys=["SUPABASE_URL","SUPABASE_PUBLISHABLE_KEY","OWNER_SUPABASE_USER_ID"] as const;
+  const original=keys.map(key=>process.env[key]);
+  try{
+    process.env.SUPABASE_URL="https://ownerproject.supabase.co";
+    process.env.SUPABASE_PUBLISHABLE_KEY="sb_publishable_fixture";
+    process.env.OWNER_SUPABASE_USER_ID="f947929f-72ae-4bcf-b2bf-98b1d6acc888";
     await engine.exec(await readFile(migrationPath(),"utf8"));
-    const db = pgliteAdapter(engine), now = 59_000,code = totpAt(process.env.OWNER_TOTP_SECRET,1);
-    assert.equal(code,"287082");
-    assert.equal(await verifyOwner(db,"wrong",code,now),false);
-    assert.equal(await verifyOwner(db,process.env.OWNER_ACCESS_KEY,code,now),true);
-    assert.equal(await verifyOwner(db,process.env.OWNER_ACCESS_KEY,code,now),false);
-  } finally {
-    if (oldSecret === undefined) delete process.env.OWNER_TOTP_SECRET; else process.env.OWNER_TOTP_SECRET = oldSecret;
-    if (oldKey === undefined) delete process.env.OWNER_ACCESS_KEY; else process.env.OWNER_ACCESS_KEY = oldKey;
+    const db=pgliteAdapter(engine),legacy="a".repeat(64),current="b".repeat(64);
+    await db.query("INSERT INTO noxtez.sessions(token_hash,profile_id,is_admin,expires_at) VALUES($1,null,true,now()+interval '1 hour')",[hash(legacy)]);
+    assert.equal(await adminWithToken(db,legacy),false);
+    await insertSession(db,current,null,true);
+    assert.equal(await adminWithToken(db,current),true);
+    process.env.OWNER_SUPABASE_USER_ID="e68c5c5d-5c1f-458a-91d1-087930c43399";
+    assert.equal(await adminWithToken(db,current),false);
+    delete process.env.OWNER_SUPABASE_USER_ID;
+    assert.equal(await adminWithToken(db,current),false);
+  }finally{
+    keys.forEach((key,i)=>{if(original[i]===undefined)delete process.env[key];else process.env[key]=original[i];});
     await engine.close();
   }
 });

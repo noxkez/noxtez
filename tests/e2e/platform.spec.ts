@@ -2,7 +2,6 @@ import { test,expect,type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 import AxeBuilder from "@axe-core/playwright";
-import { totpAt } from "../../src/server/auth";
 
 async function pngFixture(page:Page) {
   const data = await page.evaluate(() => {
@@ -203,8 +202,9 @@ test("owner credential gate, catalog changes, sponsor campaign and aggregates",a
   await expect(sponsorship.getByRole("link",{name:"sponsors@example.test"})).toHaveAttribute("href",/^mailto:sponsors@example[.]test[?]subject=.*slot%2001$/);
   await expect(page.getByRole("button",{name:"Send inquiry"})).toHaveCount(0);
   await page.goto("/owner");
-  await page.getByLabel("Owner access key").fill("noxtez-test-only-owner-access-key-example-123!");
-  await page.getByLabel("Authenticator code").fill(totpAt("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",Math.floor(Date.now()/30_000)));
+  await page.getByLabel("Owner email").fill("owner@example.test");
+  await page.getByLabel("Password",{exact:true}).fill("synthetic-password-owner-test");
+  await page.getByLabel("Authenticator code").fill("123456");
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await page.getByRole("button",{name:"Catalog",exact:true}).click();
   const json = page.locator("details").filter({has:page.getByText("JSON Formatter",{exact:true})});
