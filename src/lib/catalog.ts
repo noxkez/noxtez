@@ -23,6 +23,15 @@ export const categories = [
   {id:"barcodes",name:"Barcodes",short:"Barcodes",icon:"barcode",color:"rose",description:"Create labels in print-ready vector formats."},
 ] as const;
 export type CategoryId = typeof categories[number]["id"];
+const pinnedCategoryIds = ["business","developer","pdf"] as const satisfies readonly CategoryId[];
+export const navigationCategories = [
+  ...pinnedCategoryIds.flatMap(id => categories.find(category => category.id === id) ?? []),
+  ...categories.filter(category => !pinnedCategoryIds.some(id => id === category.id)),
+];
+const navigationRank = new Map(navigationCategories.map((category,index) => [category.id,index]));
+export function orderToolsForNavigation<T extends { category:CategoryId }>(list:readonly T[]):T[] {
+  return [...list].sort((a,b) => (navigationRank.get(a.category) ?? Number.MAX_SAFE_INTEGER) - (navigationRank.get(b.category) ?? Number.MAX_SAFE_INTEGER));
+}
 export type InputField = { key: string; label: string; type: "number" | "choice" | "text" | "date" | "json"; default: string; choices?: string[] };
 const number = (key: string, label: string, value: string): InputField => ({ key, label, type: "number", default: value });
 const choice = (key: string, label: string, choices: string[]): InputField => ({ key, label, type: "choice", choices, default: choices[0] });

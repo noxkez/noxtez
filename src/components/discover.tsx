@@ -4,8 +4,8 @@ import { DropScene } from "./drop-scene";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, Trash2, UploadCloud } from "lucide-react";
-import { useEffect,useId,useRef, useState } from "react";
-import { categories, getCategory, searchTools, toolPath, type Tool } from "@/lib/catalog";
+import { useEffect,useMemo,useId,useRef, useState } from "react";
+import { navigationCategories, orderToolsForNavigation, getCategory, searchTools, toolPath, type Tool } from "@/lib/catalog";
 import { inspectFile, fileSize, MAX_BATCH_BYTES, stageFiles, supportsInspectedFile, type FileInspection } from "@/lib/files";
 import { usePersonal } from "@/lib/personal";
 import { useCatalog } from "./catalog-context";
@@ -171,10 +171,11 @@ export function ToolDirectory({ initial = "" }: { initial?: string }) {
   const [category,setCategory] = useState(initial);
   const [filter,setFilter] = useState("");
   const scoped = category ? tools.filter(tool => tool.category === category) : tools;
-  const results = searchTools(filter,scoped,scoped.length);
+  const navigationOrder = useMemo(() => orderToolsForNavigation(tools),[tools]);
+  const results = category || filter.trim() ? searchTools(filter,scoped,scoped.length) : navigationOrder;
   return <><div className="directory-controls">
     <label className="inline-search"><Search size={18}/><input value={filter} onChange={event => {setFilter(event.target.value)}} placeholder="Search the catalog" aria-label="Search the catalog"/></label>
-    {!initial && <label className="category-select"><span className="sr-only">Category</span><select value={category} onChange={event => {setCategory(event.target.value)}}><option value="">All categories</option>{categories.filter(item => tools.some(tool => tool.category === item.id)).map(item => <option key={item.id} value={item.id}>{getCategory(item.id)?.name}</option>)}</select></label>}
+    {!initial && <label className="category-select"><span className="sr-only">Category</span><select value={category} onChange={event => {setCategory(event.target.value)}}><option value="">All categories</option>{navigationCategories.filter(item => tools.some(tool => tool.category === item.id)).map(item => <option key={item.id} value={item.id}>{getCategory(item.id)?.name}</option>)}</select></label>}
     </div><p className="result-count" aria-live="polite">{results.length} {results.length === 1 ? "tool" : "tools"} <HardDrive size={14}/> Browser processing</p>
     <div className="tool-grid">{results.map(tool => <ToolCard key={tool.id} tool={tool}/>)}</div>
     {results.length === 0 && <div className="empty-box"><Search size={24}/><p>No matching tools.</p><button className="button button-outline" onClick={() => { setFilter(""); setCategory(initial); }}>Clear filters</button></div>}
@@ -183,7 +184,7 @@ export function ToolDirectory({ initial = "" }: { initial?: string }) {
 
 export function CategoryGrid() {
   const tools = useCatalog();
-  return <div className="category-grid">{categories.map(category => {
+  return <div className="category-grid">{navigationCategories.map(category => {
     const count = tools.filter(tool => tool.category === category.id).length;
     if (!count) return null;
     return <Link prefetch={false} className="category-card" href={"/categories/" + category.id} key={category.id}><span className={"tool-icon tone-" + category.color}><ToolIcon name={category.icon} size={19}/></span><span><b>{category.name}</b><small>{count} {count === 1 ? "tool" : "tools"}</small></span></Link>;

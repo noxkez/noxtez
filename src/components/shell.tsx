@@ -7,7 +7,7 @@ import Link from "next/link";
 import { usePathname,useRouter } from "next/navigation";
 import { Clock,Settings2,Grid2X2, House, Menu, MessagesSquare, Moon, PanelLeftClose, PanelLeftOpen, Search, Sparkles, Star, Sun, Monitor, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { categories, searchTools, toolPath,tools as registry } from "@/lib/catalog";
+import { navigationCategories, searchTools, toolPath,tools as registry } from "@/lib/catalog";
 import { Mark, ToolIcon } from "./icons";
 
 const Tez = dynamic(() => import("./tez").then(module => module.Tez),{ loading: () => <p className="muted inset">Opening Tez…</p> });
@@ -71,7 +71,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled }: { children:Re
       </div>
       <div className="nav-group nav-categories">
         <span className="nav-label">Categories</span>
-        {categories.filter(category => tools.some(tool => tool.category === category.id)).map(category => <Link prefetch={false} className={"nav-link nav-"+category.color+" " + (path === "/categories/" + category.id ? "selected" : "")} key={category.id} href={"/categories/" + category.id} title={category.name} aria-current={path === "/categories/" + category.id ? "page" : undefined}><ToolIcon name={category.icon} size={17}/><span>{category.name}</span><small className="nav-count">{tools.filter(t=>t.category===category.id).length}</small></Link>)}
+        {navigationCategories.filter(category => tools.some(tool => tool.category === category.id)).map(category => <Link prefetch={false} className={"nav-link nav-"+category.color+" " + (path === "/categories/" + category.id ? "selected" : "")} key={category.id} href={"/categories/" + category.id} title={category.name} aria-current={path === "/categories/" + category.id ? "page" : undefined}><ToolIcon name={category.icon} size={17}/><span>{category.name}</span><small className="nav-count">{tools.filter(t=>t.category===category.id).length}</small></Link>)}
       </div>
 
     </>;
