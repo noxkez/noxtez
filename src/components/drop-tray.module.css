@@ -33,13 +33,74 @@ ul.files small { font-size:.875rem; line-height:1.4; color:var(--muted); white-s
 .remove:hover { background:var(--surface); border-color:var(--accent); }
 .remove:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 
-.suggestions, .archive { margin-top:16px; min-width:0; }
-.suggestions h3 { margin:0 0 8px; font-size:1rem; overflow-wrap:anywhere; }
-.suggestions details { margin-top:4px; }
-.suggestions summary { min-height:44px; padding:12px 4px; font-size:.875rem; overflow-wrap:anywhere; cursor:pointer; }
-.archive { padding-top:12px; border-top:1px solid var(--line); }
-.archive p { margin-bottom:8px; }
-.suggestions :global(.match-action), .archive :global(.match-action) {
+
+.shell { width:100%; min-width:0; container-type:inline-size; }
+.layout { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:12px; min-width:0; color:var(--ink); }
+.details,.routes {
   min-width:0;
-  overflow-wrap:anywhere;
+  padding:clamp(12px,3cqw,18px);
+  border:1px solid var(--strong-line);
+  border-radius:18px;
+  background:linear-gradient(155deg, var(--surface) 36%, color-mix(in srgb,var(--accent-soft) 48%,var(--surface)));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--strong-line) 35%,transparent),0 6px 0 color-mix(in srgb,var(--ink) 10%,transparent),0 12px 25px color-mix(in srgb,var(--ink) 8%,transparent);
+}
+@media (min-width:641px) {
+  @container (min-width:420px) {
+    .layout { grid-template-columns:minmax(155px,.74fr) minmax(0,1.26fr); gap:12px; }
+  }
+}
+.header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.eyebrow { display:block; color:var(--accent); margin-bottom:3px; font-size:.77rem; font-weight:760; }
+.header :global(.icon-button).add { min-width:44px; min-height:44px; flex:none; }
+.previewPlate {
+  --tray-file-preview-size:5.75rem;
+  display:grid;
+  place-items:center;
+  min-height:126px;
+  margin-top:13px;
+  padding:10px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:radial-gradient(ellipse at 52% 37%,var(--accent-soft),var(--soft) 74%);
+  box-shadow:inset 0 3px 8px color-mix(in srgb,var(--ink) 9%,transparent);
+}
+.privacy { display:flex; align-items:center; gap:6px; color:var(--muted); margin:12px 0 0; font-size:.79rem; line-height:1.35; }
+.privacy svg { flex:none; color:var(--accent); }
+.controls { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+.controls :global(.button) { min-height:44px; }
+.routeHeader h3 { margin:0; font-size:1.12rem; font-weight:780; line-height:1.2; }
+.routeHeader p,.archive p,.noTools { font-size:.85rem; color:var(--muted); line-height:1.45; }
+.routeHeader p { margin:4px 0 0; }
+.suggestions,.archive { margin-top:12px; min-width:0; }
+.suggestions h4 { margin:0 0 6px; font-size:.86rem; overflow-wrap:anywhere; color:var(--muted); }
+.archive { padding-top:12px; border-top:1px solid var(--line); }
+.archive p { margin:0 0 7px; }
+:global(body .launchpad) section.routes :is(.suggestions,.archive) :global(.drop-matches) { grid-template-columns:minmax(0,1fr); gap:8px; }
+:global(body .launchpad) section.routes :is(.suggestions,.archive) button.action {
+  display:grid;
+  grid-template-columns:34px minmax(0,1fr) 16px;
+  align-items:center;
+  justify-content:stretch;
+  gap:8px;
+  width:100%;
+  min-width:0;
+  min-height:58px;
+  padding:8px;
+  text-align:left;
+  white-space:normal;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:var(--surface);
+  color:var(--ink);
+  box-shadow:0 2px 0 color-mix(in srgb,var(--ink) 10%,transparent);
+}
+:global(body .launchpad) section.routes .suggestions :global(.drop-matches) button.action:first-child { border-color:var(--strong-line); background:color-mix(in srgb,var(--accent-soft) 48%,var(--surface)); }
+:global(body .launchpad) section.routes :is(.suggestions,.archive) button.action:hover { border-color:var(--accent); background:color-mix(in srgb,var(--accent-soft) 62%,var(--surface)); }
+.actionIcon { display:grid; place-items:center; width:34px; height:34px; border-radius:9px; background:var(--accent-soft); color:var(--accent); }
+.actionCopy { display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; }
+.actionCopy strong { font-size:.9rem; line-height:1.25; font-weight:750; }
+.actionCopy > span { color:var(--muted); font-size:.775rem; font-weight:450; line-height:1.35; }
+.actionArrow { color:var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .layout * { transition:none; animation:none; }
 }

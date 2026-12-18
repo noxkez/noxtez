@@ -13,6 +13,7 @@ export type FileInspection = {
   label: string;
   issue?: "empty" | "oversize" | "encoding" | "invalid" | "unsupported" | "unreadable";
   delimiter?: CsvDelimiter;
+  pdfVersion?: string;
 };
 const found = (format:Format,label:string=format):FileInspection => ({format,label});
 const failed = (issue:NonNullable<FileInspection["issue"]>,label:string):FileInspection => ({format:null,issue,label});
@@ -90,19 +91,21 @@ export async function inspectFile(file: File): Promise<FileInspection> {
   try{
     const prefix=new Uint8Array(await file.slice(0,8192).arrayBuffer());
     const starts=(...bytes:number[])=>bytes.every((value,index)=>prefix[index]===value);
+    const ascii=(start:number,end:number)=>String.fromCharCode(...prefix.subarray(start,end));
+    const pdfHeader=ascii(0,16).match(/^%PDF-(\d\.\d)(?=[\t \r\n]|$)/);
+    if(pdfHeader)return {...found("PDF"),pdfVersion:pdfHeader[1]};
     const rough=new TextDecoder().decode(prefix);
-    if(/^%PDF-\d\.\d/.test(rough))return found("PDF");
     if(starts(0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a))return found("PNG");
     if(starts(0xff,0xd8,0xff))return found("JPEG");
-    if(rough.slice(0,4)==="RIFF"&&rough.slice(8,12)==="WEBP")return found("WebP");
+    if(ascii(0,4)==="RIFF"&&ascii(8,12)==="WEBP")return found("WebP");
     if(starts(0x50,0x4b,0x03,0x04)||starts(0x50,0x4b,0x05,0x06))return await inspectZip(file);
     if(starts(0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1))
       return failed("unsupported",extension==="xls"?"Legacy Excel (XLS). Save as XLSX or UTF-8 CSV.":extension==="doc"?"Legacy Word (DOC). Save as DOCX.":"Legacy or encrypted Office file. Save an unencrypted XLSX or DOCX.");
-    if(rough.slice(0,4)==="RIFF"&&rough.slice(8,12)==="WAVE")return found("AUDIO","WAV audio");
+    if(ascii(0,4)==="RIFF"&&ascii(8,12)==="WAVE")return found("AUDIO","WAV audio");
     if(rough.startsWith("fLaC")||rough.startsWith("ID3")||((mime==="audio/mpeg"||extension==="mp3")&&prefix[0]===0xff&&(prefix[1]&0xe0)===0xe0))
       return found("AUDIO","Audio");
     if(rough.startsWith("OggS"))return rough.includes("theora")?found("VIDEO","Ogg video"):found("AUDIO","Ogg audio");
-    if(prefix.subarray(4,8).every((value,index)=>value===[0x66,0x74,0x79,0x70][index])&&prefix.length>=12)
+    if(ascii(4,8)==="ftyp"&&prefix.length>=12)
       return /^(m4a|aac)$/i.test(extension)||mime.startsWith("audio/")?found("AUDIO","MP4 audio"):found("VIDEO","MP4 video");
     if(starts(0x1a,0x45,0xdf,0xa3)&&rough.includes("webm"))
       return mime.startsWith("audio/")?found("AUDIO","WebM audio"):found("VIDEO","WebM video");

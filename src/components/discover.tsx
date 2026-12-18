@@ -3,8 +3,8 @@ import { DropScene } from "./drop-scene";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, Trash2, UploadCloud } from "lucide-react";
-import { useEffect,useRef, useState } from "react";
+import { ChevronRight, Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, Trash2, UploadCloud } from "lucide-react";
+import { useEffect,useId,useRef, useState } from "react";
 import { categories, getCategory, searchTools, toolPath, type Tool } from "@/lib/catalog";
 import { inspectFile, fileSize, MAX_BATCH_BYTES, stageFiles, supportsInspectedFile, type FileInspection } from "@/lib/files";
 import { usePersonal } from "@/lib/personal";
@@ -12,6 +12,7 @@ import { useCatalog } from "./catalog-context";
 import { ToolIcon } from "./icons";
 import { ToolCard } from "./tool-card";
 import tray from "./drop-tray.module.css";
+import { TrayFilePreview, trayFileDetails } from "./tray-file-preview";
 
 type Dropped = { file: File; inspected: FileInspection };
 const requireTwo = new Set(["pdf-merge","csv-append"]);
@@ -32,6 +33,7 @@ function batchTools(tools:Tool[],items:Dropped[]){
 export function UniversalDrop() {
   const tools = useCatalog();
   const router = useRouter();
+  const trayId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const [drag,setDrag] = useState(false);
   const [items,setItems] = useState<Dropped[]>([]);
@@ -43,11 +45,13 @@ export function UniversalDrop() {
   const canArchive=archive&&items.length>0&&items.length<=(archive.maxFiles??1)
     &&items.every(({file})=>file.size>0&&file.size<=archive.maxBytes)
     &&items.reduce((n,item)=>n+item.file.size,0)<=(archive.maxInputBatchBytes??MAX_BATCH_BYTES);
-  function action(tool:Tool,files:File[],caption=tool.title,key=tool.id){
+  function action(tool:Tool,files:File[],caption=tool.title,key=tool.id,group="batch"){
     const category=getCategory(tool.category);
-    return <button type="button" className={"button match-action tone-"+category?.color} key={key}
+    const descriptionId = trayId+"-"+group+"-"+key+"-description";
+    return <button type="button" className={"button match-action "+tray.action+" tone-"+category?.color} key={key} aria-label={caption} aria-describedby={descriptionId}
       onClick={()=>{stageFiles(tool.id,files);router.push(toolPath(tool.id));}}>
-      <ToolIcon name={tool.icon??category?.icon??"grid"} size={19}/>{caption}</button>;
+      <span className={tray.actionIcon} aria-hidden="true"><ToolIcon name={tool.icon??category?.icon??"grid"} size={19}/></span>
+      <span className={tray.actionCopy}><strong>{caption}</strong><span id={descriptionId}>{tool.description}</span></span><ChevronRight className={tray.actionArrow} size={16} aria-hidden="true"/></button>;
   }
   function noTools(item:Dropped) {
     const {format,issue}=item.inspected;
@@ -106,21 +110,41 @@ export function UniversalDrop() {
       <div className="hero-actions"><button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={busy}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
       <button className="button button-outline" type="button" disabled={busy} onClick={()=>void paste()}><Clipboard size={16}/>Paste</button></div>
       <small><ShieldCheck size={15}/> Your files stay on this device</small>
-    </div><DropScene/></> : <div className="drop-filled"><div className="split-line"><h2 id="file-drop-title">Your files</h2><button className="icon-button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19}/></button></div><ul className={"file-list "+tray.files} aria-label="Files in the tray">{items.map(({file,inspected},index) => <li key={file.name + index}><span><b>{file.name}</b><small>{inspected.label}{file.size>0?" · "+fileSize(file.size):""}</small></span><button className={tray.remove} type="button" aria-label={"Remove " + file.name} onClick={() => setItems(current=>current.filter((_,i) => index !== i))}><Trash2 size={21} aria-hidden="true"/></button></li>)}</ul>
-      <div className="processor-actions"><button className="button button-outline action-small" type="button" onClick={()=>{setItems([]);setIssue("");}} disabled={busy}>Clear tray</button><button className="button button-outline action-small" type="button" onClick={()=>void paste()} disabled={busy}>Paste more</button></div>
-      {batchMatches.length>0&&<div className={"drop-batch-tools "+tray.suggestions} role="group" aria-label="Batch tools"><h3>Batch tools</h3><div className="drop-matches">
-        {batchMatches.map(({tool,files},index)=>action(tool,files,files.length===items.length?tool.title:tool.title+" ("+files.map(file=>file.name).join(", ")+")",tool.id+index))}
-      </div></div>}
-      {items.map((item,index)=>{
-        const matches=perFile[index];
-        return <div className={"drop-file-tools "+tray.suggestions} role="group" aria-label={"Tools for "+item.file.name} key={item.file.name+"-"+index}>
-          <h3>{items.length===1?"Suggested tools":item.file.name}</h3>
-          {matches.length>0?<div className="drop-matches">{matches.slice(0,items.length===1?matches.length:3).map(tool=>action(tool,[item.file]))}</div>:<p className="muted small">{noTools(item)}</p>}
-          {items.length>1&&matches.length>3&&<details><summary>More tools for {item.file.name}</summary><div className="drop-matches">{matches.slice(3).map(tool=>action(tool,[item.file]))}</div></details>}
-        </div>;
-      })}
-      {canArchive&&archive&&<div className={"drop-archive-action "+tray.archive}><p className="muted small">Only need to bundle the selected files?</p>{action(archive,items.map(item=>item.file),"Package as ZIP")}</div>}
-
+    </div><DropScene/></> : <div className={"drop-filled "+tray.shell}>
+      <div className={tray.layout}>
+        <section className={tray.details} aria-label="File details">
+          <div className={tray.header}>
+            <div><span className={tray.eyebrow}>{items.length===1&&items[0].inspected.format&&!items[0].inspected.issue?items[0].inspected.format+" detected":"File tray"}</span><h2 id="file-drop-title">Your files</h2></div>
+            <button className={"icon-button "+tray.add} type="button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19} aria-hidden="true"/></button>
+          </div>
+          {items.length===1&&<div className={tray.previewPlate}><TrayFilePreview file={items[0].file} inspected={items[0].inspected}/></div>}
+          <ul className={"file-list "+tray.files} aria-label="Files in the tray">
+            {items.map(({file,inspected},index) => <li key={file.name + index}>
+              <span><b>{file.name}</b><small>{trayFileDetails(file,inspected)}</small></span>
+              <button className={tray.remove} type="button" aria-label={"Remove " + file.name} onClick={() => setItems(current=>current.filter((_,i) => index !== i))}><Trash2 size={21} aria-hidden="true"/></button>
+            </li>)}
+          </ul>
+          <p className={tray.privacy}><ShieldCheck size={15} aria-hidden="true"/> Files stay on this device</p>
+          <div className={tray.controls}>
+            <button className="button button-outline action-small" type="button" onClick={()=>{setItems([]);setIssue("");}} disabled={busy}>Clear tray</button>
+            <button className="button button-outline action-small" type="button" onClick={()=>void paste()} disabled={busy}>Paste more</button>
+          </div>
+        </section>
+        <section className={tray.routes} aria-labelledby="tray-open-with">
+          <div className={tray.routeHeader}><h3 id="tray-open-with">Open with</h3><p>Choose what to do with your {items.length===1?"file":"files"}.</p></div>
+          {batchMatches.length>0&&<div className={"drop-batch-tools "+tray.suggestions} role="group" aria-label="Batch tools"><h4>Batch tools</h4><div className="drop-matches">
+            {batchMatches.map(({tool,files},index)=>action(tool,files,files.length===items.length?tool.title:tool.title+" ("+files.map(file=>file.name).join(", ")+")",tool.id+index))}
+          </div></div>}
+          {items.map((item,index)=>{
+            const matches=perFile[index];
+            return <div className={"drop-file-tools "+tray.suggestions} role="group" aria-label={"Tools for "+item.file.name} key={item.file.name+"-"+index}>
+              {items.length>1&&<h4>{item.file.name}</h4>}
+              {matches.length>0?<div className="drop-matches">{matches.map(tool=>action(tool,[item.file],tool.title,tool.id,"file-"+index))}</div>:<p className={tray.noTools}>{noTools(item)}</p>}
+            </div>;
+          })}
+          {canArchive&&archive&&<div className={"drop-archive-action "+tray.archive}><p>Only need to bundle the selected files?</p>{action(archive,items.map(item=>item.file),"Package as ZIP",archive.id,"archive")}</div>}
+        </section>
+      </div>
     </div>}
     {issue && <p role="alert" className="small danger">{issue}</p>}
 
