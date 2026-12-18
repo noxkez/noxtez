@@ -114,7 +114,7 @@ export function UniversalDrop() {
       <div className={tray.layout}>
         <section className={tray.details} aria-label="File details">
           <div className={tray.header}>
-            <div><span className={tray.eyebrow}>File tray</span><h2 id="file-drop-title">Your files</h2></div>
+            <div><span className={tray.eyebrow}>{items.length===1&&items[0].inspected.format&&!items[0].inspected.issue?items[0].inspected.format+" detected":"File tray"}</span><h2 id="file-drop-title">Your files</h2></div>
             <button className={"icon-button "+tray.add} type="button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19} aria-hidden="true"/></button>
           </div>
           {items.length===1&&<div className={tray.previewPlate}><TrayFilePreview file={items[0].file} inspected={items[0].inspected}/></div>}
