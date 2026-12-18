@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { navigationCategories, searchTools, toolPath,tools as registry } from "@/lib/catalog";
 import { Mark, ToolIcon } from "./icons";
 import { languages, normalizedUiLanguage, uiLanguageCookie, uiMessages, type UiLanguage } from "@/lib/ui-language";
-import { SupportDialog } from "./support-dialog";
+import { SupportContext, SupportDialog } from "./support-dialog";
 
 const Tez = dynamic(() => import("./tez").then(module => module.Tez),{ loading: () => <p className="muted inset">Opening Tez…</p> });
 const mainNav = [
@@ -36,6 +36,8 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
   const router = useRouter();
   const [collapsed, collapse] = useState(false);
   const [theme, setTheme] = useState("system");
+  const supportDialog = useRef<HTMLDialogElement>(null);
+  const openSupport = supportUrl ? () => supportDialog.current?.showModal() : undefined;
   const search = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
@@ -62,6 +64,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
     search.current?.close();
     menu.current?.close();
     panel.current?.close();
+    supportDialog.current?.close();
   },[path]);
 
   function chooseTheme(next: string) {
@@ -88,7 +91,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
     </>;
   }
   const dark = theme==="dark" || theme==="system" && typeof window!=="undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
-  return <CatalogContext.Provider value={tools}><div className={"shell " + (path === "/community" ? "chat-shell " : "") + (collapsed ? "is-collapsed" : "")}>
+  return <CatalogContext.Provider value={tools}><SupportContext.Provider value={{language,openSupport}}><div className={"shell " + (path === "/community" ? "chat-shell " : "") + (collapsed ? "is-collapsed" : "")}>
     <a className="skip-link" href="#main">{t.skip}</a>
     <aside className="sidebar" aria-label="Sidebar">
       <div className="brand-row"><Link className="wordmark" href="/" aria-label={brand + " home"}><Mark/><span>{brand}</span></Link><button className="icon-button collapse-button" onClick={toggleSidebar} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button></div>
@@ -109,7 +112,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
       </div>
     </header>
     <div className="workspace"><main id="main" lang="en" tabIndex={-1}>{children}</main>
-      <footer className="site-footer"><Link className="wordmark" href="/"><Mark/><span>{brand}</span></Link><nav aria-label="Site information"><Link href="/about">{t.about}</Link><Link href="/privacy">{t.privacy}</Link><Link href="/terms">{t.terms}</Link><Link href="/contact">{t.contact}</Link></nav><label className="footer-language">{t.language}<select aria-label={t.language} value={language} onChange={event=>chooseLanguage(event.target.value)}>{Object.entries(languages).map(([code,name])=><option value={code} lang={code} key={code}>{name}</option>)}</select></label>{supportUrl && <SupportDialog href={supportUrl} language={language}/>}<small>© {new Date().getFullYear()} {brand}</small></footer>
+      <footer className="site-footer"><Link className="wordmark" href="/"><Mark/><span>{brand}</span></Link><nav aria-label="Site information"><Link href="/about">{t.about}</Link><Link href="/privacy">{t.privacy}</Link><Link href="/terms">{t.terms}</Link><Link href="/contact">{t.contact}</Link></nav><label className="footer-language">{t.language}<select aria-label={t.language} value={language} onChange={event=>chooseLanguage(event.target.value)}>{Object.entries(languages).map(([code,name])=><option value={code} lang={code} key={code}>{name}</option>)}</select></label>{openSupport && <button className="button button-outline action-small" type="button" onClick={openSupport}>{t.support}</button>}<small>© {new Date().getFullYear()} {brand}</small></footer>
     </div>
     <dialog className="search-dialog" ref={search} onClick={event => { if (event.target === search.current) search.current.close(); }} aria-label="Search tools">
       <div className="dialog-body"><div className="search-input"><Search size={22}/><input id="search-label" ref={searchInput} aria-label="Find tools" placeholder="Find a tool by name or task…" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && results.length) { search.current?.close(); router.push(toolPath(results[0].id)); setQuery(""); } }}/><button className="icon-button" aria-label="Close search" onClick={() => search.current?.close()}><X size={19}/></button></div>
@@ -119,6 +122,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
     {tezEnabled && <dialog className="tez-drawer" ref={panel} onClose={() => setPanelOpen(false)} aria-label="Tez assistant" onClick={event => { if (event.target === panel.current) panel.current.close(); }}>
       <div className="tez-drawer-body"><header><Link href="/tez" className="button button-outline action-small" onClick={() => panel.current?.close()}>Open full page </Link><button className="icon-button" onClick={() => panel.current?.close()} aria-label="Close Tez"><X size={20}/></button></header>{panelOpen && <Tez compact/>}</div>
     </dialog>}
-  </div></CatalogContext.Provider>;
+    {supportUrl && <SupportDialog href={supportUrl} language={language} popup={supportDialog}/>}
+  </div></SupportContext.Provider></CatalogContext.Provider>;
 }
 

@@ -1,15 +1,14 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { createContext, useId, type RefObject } from "react";
 import { uiMessages, type UiLanguage } from "@/lib/ui-language";
 
-export function SupportDialog({href,language}:{href:string;language:UiLanguage}) {
-  const popup = useRef<HTMLDialogElement>(null);
+export const SupportContext = createContext<{language:UiLanguage;openSupport?:()=>void}>({language:"en"});
+
+export function SupportDialog({href,language,popup}:{href:string;language:UiLanguage;popup:RefObject<HTMLDialogElement|null>}) {
   const id = useId();
   const t = uiMessages[language];
-  return <>
-    <button className="button button-outline action-small" type="button" onClick={()=>popup.current?.showModal()}>{t.support}</button>
-    <dialog className="support-dialog" ref={popup} aria-labelledby={id+"-title"} aria-describedby={id+"-info"}
+  return <dialog className="support-dialog" ref={popup} aria-labelledby={id+"-title"} aria-describedby={id+"-info"}
       onClick={event=>{ if(event.target===event.currentTarget)event.currentTarget.close(); }}>
       <div>
         <h2 id={id+"-title"}>{t.support}</h2>
@@ -19,6 +18,5 @@ export function SupportDialog({href,language}:{href:string;language:UiLanguage})
           <a className="button button-primary" href={href} rel="noreferrer">{t.donate}</a>
         </div>
       </div>
-    </dialog>
-  </>;
+    </dialog>;
 }

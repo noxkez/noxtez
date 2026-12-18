@@ -18,7 +18,12 @@ test("sponsors follow the file drop on phones and tablets and sit to the right o
     if(phone) await expect(homepage.locator(".tool-home-secondary")).toBeHidden();
     const board=page.getByRole("complementary",{name:"Sponsored placements"});
     await expect(board).toBeVisible();
+    const banner=page.locator(".home-drop-support");
+    await expect(banner.getByRole("link",{name:"Connect",exact:true})).toHaveAttribute("href","/contact");
+    const bannerBox=(await banner.boundingBox())!;
+    const fileRegionBox=(await page.locator(".home-file-region").boundingBox())!;
     const dropBox=(await drop.boundingBox())!;
+    expect(dropBox.y).toBeGreaterThanOrEqual(bannerBox.y+bannerBox.height);
     const boardBox=(await board.boundingBox())!;
     const categories=page.getByRole("region",{name:"Browse by category",exact:true});
     await expect(categories).toBeVisible();
@@ -55,7 +60,7 @@ test("sponsors follow the file drop on phones and tablets and sit to the right o
       const nav=page.getByRole("navigation",{name:"Primary navigation"});
       await expect(nav.getByRole("link",{name:"Home",exact:true})).toHaveAttribute("href","/");
       await expect(nav.getByRole("link",{name:"Discover",exact:true})).toHaveCount(0);
-      expect(Math.abs(boardBox.y-dropBox.y)).toBeLessThan(1);
+      expect(Math.abs(boardBox.y-fileRegionBox.y)).toBeLessThan(1);
       expect(Math.abs((await page.getByRole("region",{name:"Quick actions"}).boundingBox())!.x-dropBox.x)).toBeLessThan(1);
     }
     const layout=await board.locator(".board-grid").evaluate(node=>{

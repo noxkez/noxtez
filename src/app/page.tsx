@@ -2,6 +2,7 @@ import {RecentPanel} from "@/components/preferences";
 import Link from "next/link";
 import { MessagesSquare,Workflow } from "lucide-react";
 import { CategoryGrid, UniversalDrop } from "@/components/discover";
+import { HomeSupport } from "@/components/home-support";
 import { QuickTools } from "@/components/quick-tools";
 import { SponsorBoard } from "@/components/sponsor";
 import { publicCatalog, featuredTools } from "@/server/settings";
@@ -9,7 +10,7 @@ import { publicCatalog, featuredTools } from "@/server/settings";
 export default async function Home() {
   const [tools,featured] = await Promise.all([publicCatalog(),featuredTools()]);
   return <div className="home-stage tool-home-stage">
-    <UniversalDrop/>
+    <div className="home-file-region"><HomeSupport/><UniversalDrop/></div>
     <SponsorBoard/>
     <div className="tool-home-main tool-home-secondary">
       <QuickTools featured={featured.map(t=>t.id)}/>
