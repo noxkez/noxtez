@@ -1,0 +1,34 @@
+.files {
+  display:grid;
+  gap:8px;
+  max-height:clamp(168px, 34vh, 320px);
+  margin:10px 0;
+  padding:2px;
+}
+.files li {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  padding:9px 10px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--surface);
+}
+.files li > span { min-width:0; display:grid; gap:3px; }
+.files b { font-size:1rem; font-weight:750; line-height:1.35; white-space:normal; overflow-wrap:anywhere; }
+.files small { font-size:.875rem; line-height:1.4; color:var(--muted); white-space:normal; overflow-wrap:anywhere; }
+.remove {
+  display:grid;
+  place-items:center;
+  width:44px;
+  min-height:44px;
+  border:1px solid var(--strong-line);
+  border-radius:11px;
+  background:var(--soft);
+  color:var(--ink);
+  cursor:pointer;
+}
+.remove:hover { background:var(--surface); border-color:var(--accent); }
+.remove:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }

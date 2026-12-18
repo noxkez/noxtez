@@ -3,7 +3,7 @@ import { DropScene } from "./drop-scene";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, UploadCloud, X } from "lucide-react";
+import { Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, Trash2, UploadCloud } from "lucide-react";
 import { useEffect,useRef, useState } from "react";
 import { categories, getCategory, searchTools, toolPath, type Format, type Tool } from "@/lib/catalog";
 import { compatibleTools, detectFile, fileSize, MAX_BATCH_BYTES, MAX_FILE_BYTES, stageFiles } from "@/lib/files";
@@ -11,6 +11,7 @@ import { usePersonal } from "@/lib/personal";
 import { useCatalog } from "./catalog-context";
 import { ToolIcon } from "./icons";
 import { ToolCard } from "./tool-card";
+import tray from "./drop-tray.module.css";
 
 type Dropped = { file: File; format: Format | null };
 export function UniversalDrop() {
@@ -91,7 +92,7 @@ export function UniversalDrop() {
       <div className="hero-actions"><button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={busy}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
       <button className="button button-outline" type="button" disabled={busy} onClick={()=>void paste()}><Clipboard size={16}/>Paste</button></div>
       <small><ShieldCheck size={15}/> Your files stay on this device</small>
-    </div><DropScene/></> : <div className="drop-filled"><div className="split-line"><h2 id="file-drop-title">Your files</h2><button className="icon-button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19}/></button></div><ul className="file-list">{items.map(({file,format},index) => <li key={file.name + index}><span><b>{file.name}</b><small>{file.size > MAX_FILE_BYTES ? "Over 25 MB" : !file.size ? "Empty file" : format ? format + " · " + fileSize(file.size) : "File"}</small></span><button className="icon-button" aria-label={"Remove " + file.name} onClick={() => setItems(items.filter((_,i) => index !== i))}><X size={16}/></button></li>)}</ul>
+    </div><DropScene/></> : <div className="drop-filled"><div className="split-line"><h2 id="file-drop-title">Your files</h2><button className="icon-button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19}/></button></div><ul className={"file-list " + tray.files} aria-label="Files in the tray">{items.map(({file,format},index) => <li key={file.name + index}><span><b>{file.name}</b><small>{file.size > MAX_FILE_BYTES ? "Over 25 MB" : !file.size ? "Empty file" : format ? format + " · " + fileSize(file.size) : "File"}</small></span><button type="button" className={tray.remove} aria-label={"Remove " + file.name} onClick={() => setItems(items.filter((_,i) => index !== i))}><Trash2 size={21} aria-hidden="true"/></button></li>)}</ul>
       <div className="processor-actions"><button className="button button-outline action-small" type="button" onClick={()=>{setItems([]);setIssue("");}}>Clear tray</button><button className="button button-outline action-small" type="button" onClick={()=>void paste()}>Paste more</button></div>
       {matches.length > 0 ? <div className="drop-matches">{matches.map(tool => <button className={"button match-action tone-"+getCategory(tool.category)!.color} key={tool.id} onClick={() => { stageFiles(tool.id,items.map(item => item.file)); router.push(toolPath(tool.id)); }}><ToolIcon name={tool.icon??getCategory(tool.category)!.icon} size={19}/>{tool.title}</button>)}</div> : <p className="muted small">Choose a supported file or a compatible batch.</p>}
     </div>}
