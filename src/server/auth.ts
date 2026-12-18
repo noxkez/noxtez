@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { HttpError,hash } from "./http";
 import type { Database } from "./db";
+import { publicAvatarSql } from "./profile-avatar";
 
 export const guestCookie = "noxtez_community";
 export const adminCookie = "noxtez_owner";
@@ -12,7 +13,7 @@ export async function guest(db:Database) {
   const token = (await cookies()).get(guestCookie)?.value;
   if (!token || !cookiePattern.test(token)) return null;
   const [profile] = await db.query<Profile>(
-    "SELECT p.id,p.username,p.display_name,p.bio,p.avatar,p.suspended FROM noxtez.sessions s JOIN noxtez.profiles p ON s.profile_id=p.id WHERE s.token_hash=$1 AND NOT s.is_admin AND s.expires_at > now()", [hash(token)]);
+    "SELECT p.id,p.username,p.display_name,p.bio," + publicAvatarSql + " AS avatar,p.suspended FROM noxtez.sessions s JOIN noxtez.profiles p ON s.profile_id=p.id WHERE s.token_hash=$1 AND NOT s.is_admin AND s.expires_at > now()", [hash(token)]);
   return profile ?? null;
 }
 export async function admin(db:Database) {
