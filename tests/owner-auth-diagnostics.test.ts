@@ -47,3 +47,23 @@ test("Auth diagnostics distinguish own request timeout and setup failure",async(
   assert.equal(warning.mock.calls[1].arguments[1].cause,"request_setup");
   assert.ok(!JSON.stringify(warning.mock.calls.map(c=>c.arguments)).includes("raw-secret-error"));
 });
+
+test("Auth refuses redirects without forwarding owner credentials or logging Location",async(t)=>{
+  const warning=t.mock.method(console,"warn",()=>{});
+  const location="https://redirect.example.invalid/private-value";
+  let calls=0;
+  const request:typeof fetch=async(input,init)=>{
+    calls++;
+    assert.ok(String(input).startsWith(config.origin+"/auth/v1/"));
+    assert.equal(init?.redirect,"manual");
+    return new Response(null,{status:302,headers:{Location:location}});
+  };
+  await assert.rejects(ownerAuth(config,request).verify(creds),{message:unavailable,status:503});
+  assert.equal(calls,1);
+  const [event,detail]=warning.mock.calls[0].arguments;
+  assert.equal(event,"owner_auth_upstream_failed");
+  assert.equal(detail.operation,"password_token");
+  assert.equal(detail.cause,"redirect");
+  assert.equal(detail.status,302);
+  assert.ok(!JSON.stringify([event,detail]).includes(location));
+});

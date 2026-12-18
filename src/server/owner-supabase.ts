@@ -31,7 +31,7 @@ function isLegacyAnon(key:string){
 }
 
 type UpstreamOperation="password_token"|"user"|"totp_enroll"|"totp_challenge"|"totp_verify";
-type UpstreamFailure="request_setup"|"request_timeout"|"transport"|"upstream_5xx"|"invalid_json";
+type UpstreamFailure="request_setup"|"request_timeout"|"transport"|"upstream_5xx"|"invalid_json"|"redirect";
 const unavailable="Owner authentication is temporarily unavailable.";
 
 export function ownerAuth(config:Config, request:typeof fetch=fetch){
@@ -47,9 +47,11 @@ export function ownerAuth(config:Config, request:typeof fetch=fetch){
     try{
       result=await request(config.origin+"/auth/v1/"+path,{
         method:body?"POST":"GET",headers:{apikey:config.key,"Content-Type":"application/json",...(access?{Authorization:"Bearer "+access}:{})},
-        body:body?JSON.stringify(body):undefined,cache:"no-store",redirect:"error",signal,
+        body:body?JSON.stringify(body):undefined,cache:"no-store",redirect:"manual",signal,
       });
     }catch{return fail(signal.aborted?"request_timeout":"transport");}
+    // Workers with older compatibility dates reject redirect:"error"; manual never follows.
+    if(result.status>=300&&result.status<400)return fail("redirect",result.status);
     if(result.status===429)throw new HttpError(429,"Too many attempts. Try again shortly.");
     if(result.status>=500)return fail("upstream_5xx",result.status);
     if(!result.ok)denied();

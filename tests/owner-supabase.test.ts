@@ -11,7 +11,7 @@ function fake(options:{passwordUid?:string;verified?:boolean;verifyAal?:string;u
   const request:typeof fetch=async(input,init)=>{
     const url=new URL(String(input));paths.push(url.pathname);
     assert.equal(url.origin,env.SUPABASE_URL);
-    assert.equal(init?.redirect,"error");assert.equal(init?.cache,"no-store");
+    assert.equal(init?.redirect,"manual");assert.equal(init?.cache,"no-store");
     const authorization=new Headers(init?.headers).get("authorization");
     if(url.pathname==="/auth/v1/token")return Response.json({access_token:token(options.passwordUid??uid,"aal1")});
     if(url.pathname==="/auth/v1/user"){
