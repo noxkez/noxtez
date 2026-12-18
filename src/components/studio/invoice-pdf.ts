@@ -15,6 +15,7 @@ export function invoiceDocument(details:InvoiceDetails,items:InvoiceItem[]){
      "Subtotal: "+money(result.lines[i].subtotal)+" · Discount ("+(item.discount||"0")+"%): "+money(result.lines[i].discount),
      (details.taxLabel||"Tax")+" ("+(item.tax||"0")+"%): "+money(result.lines[i].tax)+" · Line total: "+money(result.lines[i].total),
   ]})),
+  {title:"Tax by rate ("+details.currency+")",text:result.taxGroups.map(group=>group.rate+"% · Net amount: "+money(group.net)+" · "+(details.taxLabel||"Tax")+": "+money(group.tax))},
   {title:"Totals ("+details.currency+")",text:["Subtotal: "+money(result.subtotal),"Discounts: "+money(result.discount),"Taxable total: "+money(result.net),(details.taxLabel||"Tax")+": "+money(result.tax),"Amount due: "+money(result.total)]},
   ...(details.terms.trim()?[{title:"Payment terms",text:[details.terms]}]:[]),
   ...(details.notes.trim()?[{title:"Notes",text:[details.notes]}]:[]),

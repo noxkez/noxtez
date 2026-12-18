@@ -19,6 +19,7 @@ export function invoiceTotals(items:InvoiceItem[],currency:string){
   const value=minor.toString().padStart(digits+1,"0");
   return digits?value.slice(0,-digits)+"."+value.slice(-digits):value;
  };
+ const taxGroups=new Map<bigint,{rateMinor:bigint;net:bigint;tax:bigint}>();
  const lines=items.map((item,index)=>{
   const prefix="Item "+(index+1)+" ";
   if(!item.description.trim())throw Error(prefix+"needs a description.");
@@ -30,10 +31,18 @@ export function invoiceTotals(items:InvoiceItem[],currency:string){
   if(discountPct>10000n||taxPct>10000n)throw Error(prefix+"discount and tax cannot exceed 100%.");
   const subtotal=round(qty*rate,1000n), discount=round(subtotal*discountPct,10000n);
   const net=subtotal-discount, tax=round(net*taxPct,10000n);
+  const group=taxGroups.get(taxPct)??{rateMinor:taxPct,net:0n,tax:0n};
+  // Sum rounded line values, not tax recalculated on the group net.
+  group.net+=net;group.tax+=tax;taxGroups.set(taxPct,group);
   return {subtotal,discount,net,tax,total:net+tax};
  });
  const sum=(field:keyof typeof lines[number])=>lines.reduce((value,line)=>value+line[field],0n);
- return {lines,money,subtotal:sum("subtotal"),discount:sum("discount"),net:sum("net"),tax:sum("tax"),total:sum("total"),digits};
+ const taxGroupsByRate=Array.from(taxGroups.values()).sort((a,b)=>Number(a.rateMinor-b.rateMinor)).map(group=>{
+  const rate=group.rateMinor.toString().padStart(3,"0");
+  const fraction=rate.slice(-2).replace(/0+$/u,"");
+  return {rate:rate.slice(0,-2)+(fraction?"."+fraction:""),net:group.net,tax:group.tax};
+ });
+ return {lines,money,subtotal:sum("subtotal"),discount:sum("discount"),net:sum("net"),tax:sum("tax"),total:sum("total"),digits,taxGroups:taxGroupsByRate};
 }
 export function invoiceDateValid(value:string){
  if(!/^[1-9]\d{3}-\d{2}-\d{2}$/u.test(value))return false;

@@ -150,7 +150,23 @@ export async function runOperation(tool:Tool,{values,text}:ToolRequest,{source,m
       answer=invoke(turf,method,args);break;
     }
     case "date":{
-      answer=invoke(await import("date-fns"),method,args);
+      const dates=await import("date-fns");
+      // These controls represent discrete calendar values. date-fns otherwise
+      // normalizes invalid positions into another day, week, or year.
+      if(["addBusinessDays","addDays","addMonths","addISOWeekYears"].includes(method))
+        bound(Number.isInteger(b),"Enter a whole number for the calendar offset.");
+      if(method==="nextDay"||method==="previousDay")
+        bound(Number.isInteger(b)&&b>=0&&b<=6,"Enter a weekday from 0 (Sunday) to 6 (Saturday).");
+      if(method==="setDayOfYear"){
+        const days=dates.getDaysInYear(args[0] as Date);
+        bound(Number.isInteger(b)&&b>=1&&b<=days,"Enter a day of year from 1 to "+days+" for the selected year.");
+      }
+      if(method==="setISOWeek"){
+        const weeks=dates.getISOWeeksInYear(args[0] as Date);
+        const year=dates.getISOWeekYear(args[0] as Date);
+        bound(Number.isInteger(b)&&b>=1&&b<=weeks,"Enter a week from 1 to "+weeks+" for ISO week year "+year+".");
+      }
+      answer=invoke(dates,method,args);
       if(Array.isArray(answer)) answer=answer.map(stringify);
       break;
     }

@@ -90,6 +90,7 @@ export default function Advanced({ id, files, editDraftId }: EditorProps) {
   const [busy, working] = useState("Opening file…"),
     [issue, warn] = useState(""),
     [notice, say] = useState("");
+  const [recognizedText, setRecognizedText] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null),
     view = useRef<PageViewport | null>(null),
     pdf = useRef<PDFDocumentProxy | null>(null);
@@ -105,6 +106,7 @@ export default function Advanced({ id, files, editDraftId }: EditorProps) {
   useEffect(() => {
     const controller = new AbortController();
     abort.current = controller;
+    setRecognizedText("");
     void files[0]
       .arrayBuffer()
       .then(async (b) => {
@@ -336,7 +338,13 @@ export default function Advanced({ id, files, editDraftId }: EditorProps) {
         const doc = await PDFDocument.load(bytes);
         if (ocr) {
           const engine = await import("./ocr");
-          message = await engine.recognize(doc, documentProxy, working, abort.current!.signal);
+          const signal = abort.current!.signal;
+          setRecognizedText("");
+          const result = await engine.recognize(doc, documentProxy, working, signal);
+          signal.throwIfAborted();
+          setRecognizedText(result.text);
+          message = result.message;
+          if (!result.addedWords) { say(message); return; }
         } else
           await apply(doc, page, v, { kind: mode, points, value, ink, index: choice, command, size, picture });
         changed = await doc.save();
@@ -654,9 +662,14 @@ export default function Advanced({ id, files, editDraftId }: EditorProps) {
             </div>
           )}
           {ocr && (
-            <button className="button button-primary" onClick={() => void commit("add")}>
-              Recognize English text
-            </button>
+            <div className="visual-row">
+              <button className="button button-primary" onClick={() => void commit("add")}>
+                Recognize English text
+              </button>
+              {recognizedText && <button className="button button-outline" onClick={()=>
+                save("recognized-text.txt",new Blob([recognizedText],{type:"text/plain;charset=utf-8"}))
+              }>Download recognized text</button>}
+            </div>
           )}
           <small>{directions[mode] ?? "Drag from one corner to the other to mark a region."}</small>
         </fieldset>

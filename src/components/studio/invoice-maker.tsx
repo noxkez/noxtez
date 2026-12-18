@@ -1,6 +1,7 @@
 "use client";
-import {useState,type FormEvent} from "react";
+import {useRef,useState,type FormEvent} from "react";
 import {blankInvoiceItem,invoiceCurrencies,validateInvoice,type InvoiceDetails,type InvoiceItem} from "@/engine/invoice-maker";
+import {createInvoiceDraft,invoiceDetailLimits,invoiceItemLimits,openInvoiceDraft} from "@/engine/invoice-draft";
 import {invoiceDocument} from "./invoice-pdf";
 import {printInvoice} from "./invoice-print";
 import {errorText,save} from "./common";
@@ -31,13 +32,41 @@ export default function InvoiceMaker(){
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
  const [status,setStatus]=useState("");
- const change=()=>{setPreview(undefined);setError("");setStatus("");};
+ const [dirty,setDirty]=useState(false);
+ const [opening,setOpening]=useState(false);
+ const inputFile=useRef<HTMLInputElement>(null);
+ const revision=useRef(0),opener=useRef(0);
+ const change=()=>{revision.current++;setDirty(true);setPreview(undefined);setError("");setStatus("");};
+ function saveDraft(){
+  setError("");setStatus("");
+  try{
+   const record=createInvoiceDraft(details,items);
+   const text=JSON.stringify(record,null,2);
+   const name=details.number.replace(/[^\p{L}\p{N}_-]/gu,"_").slice(0,80)||"unsaved";
+   save("invoice-draft-"+name+".json",new Blob([text],{type:"application/json;charset=utf-8"}));
+   setDirty(false);setStatus("Editable invoice draft ready to save.");
+  }catch(err){setError(errorText(err));}
+ }
+ async function importDraft(file:File){
+  const request=++opener.current,startRevision=revision.current;
+  setOpening(true);setError("");setStatus("");
+  try{
+   const draft=await openInvoiceDraft(file);
+   if(request!==opener.current)return;
+   if(startRevision!==revision.current)throw Error("The invoice changed while opening this draft. Try again when you’re ready to replace it.");
+   if(dirty&&!window.confirm("Replace the current invoice? Save your current draft first if you want to keep it."))return;
+   revision.current++;
+   setDetails(draft.details);setItems(draft.items);setPreview(undefined);setDirty(false);
+   setStatus("Editable invoice draft opened.");
+  }catch(err){if(request===opener.current)setError(errorText(err));}
+  finally{if(request===opener.current)setOpening(false);}
+ }
  const field=(key:keyof InvoiceDetails)=>{
   const onChange=(value:string)=>{change();setDetails(old=>({...old,[key]:value}));};
   return <label className="field" key={key}>{fields[key]}{key==="currency"?
    <select value={details.currency} onChange={e=>onChange(e.target.value)}>{invoiceCurrencies.map(code=><option key={code}>{code}</option>)}</select>
-   :multiline.has(key)?<textarea value={details[key]} onChange={e=>onChange(e.target.value)} rows={3} maxLength={key==="terms"||key==="notes"?2000:500}/>
-   :<input required={required.has(key)} type={dateKeys.has(key)?"date":"text"} value={details[key]} onChange={e=>onChange(e.target.value)} maxLength={180}/>}</label>;
+   :multiline.has(key)?<textarea value={details[key]} onChange={e=>onChange(e.target.value)} rows={3} maxLength={invoiceDetailLimits[key]}/>
+   :<input required={required.has(key)} type={dateKeys.has(key)?"date":"text"} value={details[key]} onChange={e=>onChange(e.target.value)} maxLength={invoiceDetailLimits[key]}/>}</label>;
  };
  function review(e:FormEvent){
   e.preventDefault();
@@ -56,6 +85,14 @@ export default function InvoiceMaker(){
  }
  return <div className="visual-settings" style={{minWidth:0}}>
   <p>Build a detailed invoice on this device. You choose the tax and discount rates. This tool does not verify tax rules, send invoices, or collect payments.</p>
+  <div className="button-row">
+   <button type="button" className="button button-outline" disabled={opening} onClick={()=>inputFile.current?.click()}>{opening?"Opening draft…":"Open invoice draft (JSON)"}</button>
+   <input type="file" hidden ref={inputFile} aria-label="Open invoice draft file" accept=".json,application/json" onChange={event=>{
+    const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)void importDraft(file);
+   }}/>
+   <button type="button" className="button button-outline" disabled={opening} onClick={saveDraft}>Save invoice draft (JSON)</button>
+  </div>
+  <p>Draft files can contain customer and payment details. They stay on this device unless you share them.</p>
   <form onSubmit={review} className="visual-settings">
    {groups.map(([title,keys])=><fieldset key={title} style={{minWidth:0}}>
     <legend>{title}</legend><div style={grid}>{keys.map(field)}</div>
@@ -63,7 +100,7 @@ export default function InvoiceMaker(){
    <h2>Line items</h2>
    {items.map((item,index)=><fieldset key={index} style={{minWidth:0}}>
     <legend>Item {index+1}</legend><div style={grid}>
-     {(Object.keys(itemFields) as (keyof InvoiceItem)[]).map(key=><label className="field" key={key}>{itemFields[key]}<input maxLength={key==="description"?400:key==="code"||key==="unit"?70:20} required={["description","quantity","rate"].includes(key)} inputMode={["quantity","rate","discount","tax"].includes(key)?"decimal":"text"} value={item[key]} onChange={e=>{const value=e.target.value;change();setItems(old=>old.map((entry,i)=>i===index?{...entry,[key]:value}:entry));}}/></label>)}
+     {(Object.keys(itemFields) as (keyof InvoiceItem)[]).map(key=><label className="field" key={key}>{itemFields[key]}<input maxLength={invoiceItemLimits[key]} required={["description","quantity","rate"].includes(key)} inputMode={["quantity","rate","discount","tax"].includes(key)?"decimal":"text"} value={item[key]} onChange={e=>{const value=e.target.value;change();setItems(old=>old.map((entry,i)=>i===index?{...entry,[key]:value}:entry));}}/></label>)}
     </div>
     {items.length>1&&<button type="button" className="button button-outline" onClick={()=>{change();setItems(old=>old.filter((_,i)=>i!==index));}}>Remove item {index+1}</button>}
    </fieldset>)}

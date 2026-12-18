@@ -131,10 +131,26 @@ test("local OCR makes a scanned PDF searchable without sending it off site", asy
   page.on("request", (r) => {
     if (/^https?:/.test(r.url()) && !r.url().startsWith("http://127.0.0.1:")) external.push(r.url());
   });
-  const s = await open(page, "pdf-ocr", true);
+  await page.goto("/tools/pdf-ocr");
+  const mixed=await PDFDocument.create();
+  mixed.addPage([600,230]).drawText("Existing selectable text",{x:30,y:100,size:22});
+  const png=await mixed.embedPng((await makeImage(page)).buffer);
+  mixed.addPage([600,230]).drawImage(png,{x:0,y:0,width:600,height:230});
+  await page.getByLabel("Open local file").setInputFiles({
+    name:"mixed.pdf", mimeType:"application/pdf", buffer:Buffer.from(await mixed.save())
+  });
+  await ready(page);
+  const s=page.locator(".pdf-editor");
   await s.getByText("Recognize English text").click();
   await ready(page);
+  await expect(s.getByText(/Skipped pages 1 because they already contain selectable text/)).toBeVisible();
+  const textDownload=page.waitForEvent("download");
+  await s.getByRole("button",{name:"Download recognized text"}).click();
+  const recognized=await readFile(await (await textDownload).path(),"utf8");
+  expect(recognized).toMatch(/^Page 2\nsample document/i);
+  expect(recognized).not.toContain("Existing selectable text");
   const result = await exported(page);
+  expect(result.getPageCount()).toBe(2);
   await page.goto("/tools/pdf-to-text");
   await page
     .getByLabel("Open local file")
@@ -143,7 +159,7 @@ test("local OCR makes a scanned PDF searchable without sending it off site", asy
       mimeType: "application/pdf",
       buffer: Buffer.from(await result.save()),
     });
-  await expect(page.getByLabel("Extracted text")).toHaveValue(/sample/i);
+  await expect(page.getByLabel("Extracted text")).toHaveValue(/Existing selectable text[\s\S]*sample/i);
   expect(external).toEqual([]);
 });
 test("all code tools run on their own samples", async ({ page }) => {

@@ -1,0 +1,35 @@
+import {expect,test} from "@playwright/test";
+import {readFile} from "node:fs/promises";
+
+test("unfinished invoices download and reopen locally, and bad input leaves the current edit unchanged",async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto("/tools/invoice-maker");
+ const studio=page.locator(".visual-studio");
+ const label=(name:string)=>studio.getByLabel(name,{exact:true});
+ await label("Business / sender name").fill("Original & Sons");
+ await label("Customer / account number").fill("INV-C012");
+ await label("Notes").fill("Line one\n日本語");
+ const [download]=await Promise.all([page.waitForEvent("download"),studio.getByRole("button",{name:"Save invoice draft (JSON)"}).click()]);
+ const json=await readFile(await download.path());
+ expect(JSON.parse(json.toString("utf8"))).toMatchObject({schemaVersion:2,details:{sender:"Original & Sons",customerId:"INV-C012"}});
+ await page.reload();
+ await expect(label("Business / sender name")).toHaveValue("");
+ const choose=label("Open invoice draft file");
+ await choose.setInputFiles({name:"bad.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({schemaVersion:99}))});
+ await expect(studio.getByRole("alert")).toContainText("version");
+ await expect(label("Business / sender name")).toHaveValue("");
+ await choose.setInputFiles({name:"my-draft.json",mimeType:"application/json",buffer:json});
+ await expect(label("Business / sender name")).toHaveValue("Original & Sons");
+ await expect(label("Customer / account number")).toHaveValue("INV-C012");
+ await expect(studio.getByRole("textbox",{name:"Notes",exact:true})).toHaveValue("Line one\n日本語");
+ await label("Business / sender name").fill("Unsaved edits");
+ await choose.setInputFiles({name:"invalid.json",mimeType:"application/json",buffer:Buffer.from("not JSON")});
+ await expect(studio.getByRole("alert")).toContainText("valid Noxtez");
+ await expect(label("Business / sender name")).toHaveValue("Unsaved edits");
+ let confirmed=false;
+ page.once("dialog",async dialog=>{confirmed=true;await dialog.dismiss();});
+ await choose.setInputFiles({name:"my-draft.json",mimeType:"application/json",buffer:json});
+ await expect.poll(()=>confirmed).toBe(true);
+ await expect(label("Business / sender name")).toHaveValue("Unsaved edits");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

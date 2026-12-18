@@ -27,7 +27,7 @@ See [Owner setup](OWNER_AUTH.md) for configuring your single pre-created Supabas
 
 See the [browser-local workflow tools](WORKFLOWS.md) for sales analysis, invoice OCR, follow-up queues, regional language tools, career and recall practice, AI log analysis and clips.
 
-Open **/workflows/csv** from the Data & Spreadsheets category to find local CSV pivot/unpivot, schema validation, reconciliation, splitting, header-aligned append, and delimiter conversion. Split and append support up to 4 MB per file; append supports up to 12 files and 8 MB total.
+Open **/workflows/csv** from the Data & Spreadsheets category to find local CSV pivot/unpivot, schema validation, reconciliation, splitting, header-aligned append, and delimiter conversion. Split and append support up to 4 MB per file; append supports up to 12 files and 8 MB total. Reconciliation supports up to five exact key-column pairs and optional decimal amount comparisons, with right-minus-left deltas and source record numbers. Amounts use plain decimals with up to 24 digits before the decimal point and 12 after, without currency symbols or grouping separators.
 
 See the [item-by-item checklist](REQUESTED_TOOLS.md) for requests 959–1007 and the ten additional developer tools. The unified PDF Editor keeps a working copy while you switch editing tools. Each edit changes that copy, with up to eight levels of undo subject to a memory limit. Download to keep the result.
 
