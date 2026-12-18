@@ -519,7 +519,7 @@ body .preferences [role="status"] {
 /* The homepage is the file workflow followed by the owner-managed sponsor board. */
 body .tool-home-stage { grid-template-columns:minmax(0,1fr); }
 body .tool-home-stage .sponsor-board {
-  grid-row:2; max-height:none; gap:10px; padding:clamp(11px,2vw,20px);
+  max-height:none; gap:10px; padding:clamp(11px,2vw,20px);
 }
 body .tool-home-stage .sponsor-board .board-grid {
   grid-auto-flow:row; grid-template-columns:minmax(0,1fr);
@@ -540,8 +540,11 @@ body .tool-home-stage .sponsor-board .ad-tile :is(img,.ad-logo) { width:40px; he
 
 body .tool-home-stage .tool-home-main { display:grid; min-width:0; gap:18px; }
 body .tool-home-stage .sponsor-board { grid-row:auto; align-self:start; }
+body .tool-home-stage > .launchpad { min-width:0; }
 @media (min-width:1050px) {
-  body .tool-home-stage:has(.sponsor-board) { grid-template-columns:minmax(0,1.65fr) minmax(312px,1fr); align-items:start; }
+  body .tool-home-stage:has(.sponsor-board) { grid-template-columns:minmax(0,1.65fr) minmax(312px,1fr); grid-template-rows:auto minmax(0,1fr); align-items:start; }
+  body .tool-home-stage > :is(.launchpad,.tool-home-main) { grid-column:1; }
+  body .tool-home-stage > .sponsor-board { grid-column:2; grid-row:1 / span 2; }
   body .tool-home-stage .sponsor-board .board-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media (max-width:640px) {
