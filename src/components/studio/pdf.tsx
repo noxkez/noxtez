@@ -3,6 +3,8 @@ import {useEffect,useRef,useState,type PointerEvent} from "react";
 import type {PDFDocumentProxy} from "pdfjs-dist";
 import {save,Range,Color,errorText,type EditorProps} from "./common";
 
+import {colorDraft,numberDraft,readEditDraft,textDraft,writeEditDraft} from "./edit-draft";
+
 async function render(pdf:PDFDocumentProxy,index:number,max:number){
  const page=await pdf.getPage(index+1),size=page.getViewport({scale:1});
  const viewport=page.getViewport({scale:max/Math.max(size.width,size.height)});
@@ -14,6 +16,16 @@ function jpeg(c:HTMLCanvasElement,quality:number){
  return new Promise<Uint8Array>((resolve,reject)=>c.toBlob(blob=>{if(!blob)return reject(Error("Unable to encode this page."));void blob.arrayBuffer().then(b=>resolve(new Uint8Array(b)),reject);},"image/jpeg",quality));
 }
 type Mark={p:number;x:number;y:number;size:number;color:string;kind:string;text:string;image?:string};
+type PageOrder={p:number;r:number};
+function pageIndex(value:unknown,pages:number):value is number{
+  return typeof value==="number"&&Number.isInteger(value)&&value>=0&&value<pages;
+}
+function restoreOrder(value:unknown,pages:number):PageOrder[]{
+  const initial=Array.from({length:pages},(_,p)=>({p,r:0}));
+  if(!Array.isArray(value)||!value.length||value.length>80)return initial;
+  return value.every(m=>m&&pageIndex(m.p,pages)&&[0,90,180,270].includes(m.r))
+    ?value.map(m=>({p:m.p,r:m.r})):initial;
+}
 function drawMark(ctx:CanvasRenderingContext2D,m:Mark){
  const {width:w,height:h}=ctx.canvas;
  const x=w*m.x/100,y=h*m.y/100,size=w*m.size/100;
@@ -22,11 +34,12 @@ function drawMark(ctx:CanvasRenderingContext2D,m:Mark){
  else{ctx.font="bold "+size+"px sans-serif";ctx.textBaseline="top";ctx.fillText(m.kind==="Check"?"✓":m.text,x,y,w-x);}
  ctx.restore();
 }
-export default function Pdf({id,files}:EditorProps){
+export default function Pdf({id,files,editDraftId}:EditorProps){
+ const [saved]=useState(()=>readEditDraft(editDraftId));
  const [pdf,setPdf]=useState<PDFDocumentProxy>(),[err,error]=useState(""),[busy,setBusy]=useState("Opening pages…");
- const [page,go]=useState(0),[zoom,magnify]=useState(100),[quality,setQuality]=useState(70);
- const [thumbs,setThumbs]=useState<string[]>([]),[order,setOrder]=useState<{p:number;r:number}[]>([]);
- const [marks,setMarks]=useState<Mark[]>([]),[kind,change]=useState(id==="pdf-sign"?"Signature":"Text"),[text,caption]=useState("Approved"),[color,tint]=useState("#5935b8"),[size,setSize]=useState(5);
+ const [page,go]=useState(0),[zoom,magnify]=useState(()=>numberDraft(saved.zoom,50,250,100)),[quality,setQuality]=useState(()=>numberDraft(saved.quality,15,95,70));
+ const [thumbs,setThumbs]=useState<string[]>([]),[order,setOrder]=useState<PageOrder[]>([]);
+ const [marks,setMarks]=useState<Mark[]>([]),[kind,change]=useState(id==="pdf-sign"?"Signature":typeof saved.kind==="string"&&["Text","Highlight","Check"].includes(saved.kind)?saved.kind:"Text"),[text,caption]=useState(()=>textDraft(saved.text,"Approved")),[color,tint]=useState(()=>colorDraft(saved.color,"#5935b8")),[size,setSize]=useState(()=>numberDraft(saved.size,1,12,5));
  const [out,output]=useState(""),[result,setResult]=useState("");
  const ref=useRef<HTMLCanvasElement>(null),ink=useRef<HTMLCanvasElement>(null),signed=useRef(false);
  const editing=id==="pdf-sign"||id==="pdf-editor",organizer=id==="pdf-studio",images=id==="pdf-to-images",extract=id==="pdf-to-text",reader=id==="pdf-reader",gray=id==="pdf-grayscale",compress=id==="pdf-compress";
@@ -40,7 +53,9 @@ export default function Pdf({id,files}:EditorProps){
     doc=await task.promise;
     if(closed){await task.destroy();return;}
     if(doc.numPages>80)throw Error("Choose up to 80 pages.");
-    setPdf(doc);setOrder(Array.from({length:doc.numPages},(_,p)=>({p,r:0})));
+    setOrder(restoreOrder(saved.order,doc.numPages));
+    if(pageIndex(saved.page,doc.numPages))go(saved.page);
+    setPdf(doc);
     if(organizer||extract){
       let combined="";
       for(let i=0;i<doc.numPages&&!closed;i++){
@@ -52,7 +67,11 @@ export default function Pdf({id,files}:EditorProps){
     }
    })().catch(e=>{if(!closed)error(errorText(e));}).finally(()=>{if(!closed)setBusy("");});
    return ()=>{closed=true;void task?.destroy();};
- },[files,organizer,extract]);
+ },[files,organizer,extract,id,saved]);
+ useEffect(()=>{
+   if(!pdf)return;
+   writeEditDraft(editDraftId,{page,zoom,quality,order,kind,text,color,size});
+ },[editDraftId,pdf,page,zoom,quality,order,kind,text,color,size]);
  useEffect(()=>{
    if(!pdf||!ref.current)return;
    let closed=false;

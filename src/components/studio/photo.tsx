@@ -2,6 +2,7 @@
 import { useEffect,useRef,useState } from "react";
 import {inspectRaster} from "@/engine/raster";
 import {Range,Color,Copy,saveCanvas,errorText,type EditorProps} from "./common";
+import {colorDraft,numberDraft,readEditDraft,textDraft,writeEditDraft} from "./edit-draft";
 const defaults:Record<string,number[]>={
  "photo-editor":[100,100,100,0,0],"image-crop":[0,0,85,85],"image-flip":[1,0],
  "screenshot-studio":[8,4,65],"image-watermark":[50,85,9,70],"image-border":[6],
@@ -13,13 +14,27 @@ const names:Record<string,string[]>={
  "image-watermark":["Horizontal","Vertical","Size","Opacity"],"image-border":["Border width"],
  "image-blur":["Blur radius"],"photo-pixelate":["Block size"],"meme-maker":["Caption size"],"round-image":["Horizontal","Vertical"]
 };
+function controlLimits(id:string,i:number){
+ const name=names[id]?.[i]??"";
+ if(id==="image-flip")return {min:0,max:1};
+ return {
+  min:id==="image-crop"&&i>=2||["Block size","Caption size","Size"].includes(name)?1:0,
+  max:id==="photo-editor"&&i<3?200:name==="Hue"?360:["Padding","Blur radius","Corners","Caption size","Size","Border width"].includes(name)?24:id==="image-crop"&&i<2?99:100,
+ };
+}
 const rgb=(r:number,g:number,b:number)=>"#"+[r,g,b].map(n=>n.toString(16).padStart(2,"0")).join("");
-export default function Photo({id,files}:EditorProps){
+export default function Photo({id,files,editDraftId}:EditorProps){
+ const [saved]=useState(()=>readEditDraft(editDraftId));
+ const fallback=defaults[id]??[];
+ const savedValues=Array.isArray(saved.values)?saved.values:[];
  const [img,setImg]=useState<ImageBitmap>(),[issue,setIssue]=useState("");
- const [values,setValues]=useState(defaults[id]??[]),[tint,setTint]=useState(id==="screenshot-studio"?"#9c89f6":"#ffffff");
- const [caption,setCaption]=useState(id==="meme-maker"?"TOP TEXT":"© My photo"),[bottom,setBottom]=useState("BOTTOM TEXT");
+ const [values,setValues]=useState(()=>fallback.map((value,i)=>{const {min,max}=controlLimits(id,i);return numberDraft(savedValues[i],min,max,value);}));
+ const [tint,setTint]=useState(()=>colorDraft(saved.tint,id==="screenshot-studio"?"#9c89f6":"#ffffff"));
+ const [caption,setCaption]=useState(()=>textDraft(saved.caption,id==="meme-maker"?"TOP TEXT":"© My photo"));
+ const [bottom,setBottom]=useState(()=>textDraft(saved.bottom,"BOTTOM TEXT"));
  const [colors,setColors]=useState<string[]>([]),[dims,setDims]=useState("");
  const ref=useRef<HTMLCanvasElement>(null);
+ useEffect(()=>{writeEditDraft(editDraftId,{values,tint,caption,bottom});},[editDraftId,values,tint,caption,bottom]);
  useEffect(()=>{
    let closed=false,bitmap:ImageBitmap|undefined;
    void (async()=>{
@@ -31,12 +46,12 @@ export default function Photo({id,files}:EditorProps){
       const ctx=probe.getContext("2d")!;ctx.drawImage(bitmap,0,0,100,100);
       const data=ctx.getImageData(0,0,100,100).data,hist=new Map<string,number>();
       for(let i=0;i<data.length;i+=4){if(!data[i+3])continue;const key=rgb(data[i],data[i+1],data[i+2]);hist.set(key,(hist.get(key)??0)+1);}
-      const top=[...hist].sort((a,b)=>b[1]-a[1]).slice(0,7).map(x=>x[0]);setColors(top);setTint(top[0]??"#000000");
+      const top=[...hist].sort((a,b)=>b[1]-a[1]).slice(0,7).map(x=>x[0]);setColors(top);if(typeof saved.tint!=="string")setTint(top[0]??"#000000");
     }
     setImg(bitmap);
    })().catch(e=>setIssue(errorText(e)));
    return ()=>{closed=true;bitmap?.close();};
- },[files,id]);
+ },[files,id,saved]);
  useEffect(()=>{
    if(!img||!ref.current)return;
    const canvas=ref.current,ctx=canvas.getContext("2d")!;
@@ -88,7 +103,7 @@ export default function Photo({id,files}:EditorProps){
     {["meme-maker","image-watermark"].includes(id)&&<label className="field">Caption<input maxLength={120} value={caption} onChange={e=>setCaption(e.target.value)}/></label>}
     {id==="meme-maker"&&<label className="field">Bottom caption<input value={bottom} maxLength={120} onChange={e=>setBottom(e.target.value)}/></label>}
     {["meme-maker","image-watermark","image-border","screenshot-studio"].includes(id)&&<Color name="Color" value={tint} onChange={setTint}/>}
-    {names[id]?.map((name,i)=><Range name={name} key={name} min={id==="image-crop"&&i>=2||["Block size","Caption size","Size"].includes(name)?1:0} max={id==="photo-editor"&&i<3?200:name==="Hue"?360:["Padding","Blur radius","Corners","Caption size","Size","Border width"].includes(name)?24:id==="image-crop"&&i<2?99:100} value={+values[i].toFixed(2)} onChange={x=>setValues(values.map((v,j)=>j===i?x:v))}/>)}
+    {names[id]?.map((name,i)=><Range name={name} key={name} {...controlLimits(id,i)} value={+values[i].toFixed(2)} onChange={x=>setValues(values.map((v,j)=>j===i?x:v))}/>)}
     {sample?<><p>Tap a pixel to sample its color.</p><div className="swatches">{colors.map(x=><button key={x} aria-label={x} onClick={()=>setTint(x)} style={{background:x}}/>)}</div><Color name="Sample" value={tint} onChange={setTint}/><Copy text={tint} label="Copy HEX"/></>:<>
       {id==="strip-metadata"&&<p>The new PNG is rendered from the visible pixels. Original metadata is excluded.</p>}
       <div className="visual-row"><button className="button button-primary" disabled={!img||!!issue} onClick={()=>saveCanvas(ref.current!,id+".png")}>Download PNG</button>{!!values.length&&<button className="button button-outline" onClick={()=>setValues(defaults[id])}>Reset controls</button>}</div>

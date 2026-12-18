@@ -6,7 +6,7 @@ import {FileUp} from "lucide-react";
 import {takeFiles,validateFiles,acceptFor,fileSize,MAX_BATCH_BYTES} from "@/lib/files";
 import {recordRecent} from "@/lib/personal";
 import {rememberFiles} from "@/lib/local-files";
-import {restoreWorkspaceFiles,saveWorkspaceFiles} from "@/lib/workspace-drafts";
+import {clearTextDraft,readTextDraft,restoreWorkspaceFileDraft,saveTextDraft,saveWorkspaceFiles} from "@/lib/workspace-drafts";
 import type {EditorProps} from "./studio/common";
 const editors={
  "video-clip":dynamic<EditorProps>(()=>import("./studio/video-clip")),
@@ -38,6 +38,9 @@ const editors={
 };
 export function Studio({tool}:{tool:Tool}){
   const [files,setFiles]=useState<File[]>([]);
+  const [editDraftId,setEditDraftId]=useState<string>();
+  const [retainEdits,setRetainEdits]=useState(false);
+  const editDraftSupported=tool.studio==="photo"||tool.studio==="pdf"||tool.studio==="advanced";
   const [error,setError]=useState("");
   const [revision,restart]=useState(0);
   const picker=useRef<HTMLInputElement>(null);
@@ -49,8 +52,10 @@ export function Studio({tool}:{tool:Tool}){
     try{
       if(tool.input==="file")await validateFiles(tool,list);
       if(request!==token.current)return;
-      if(tool.input==="file")await saveWorkspaceFiles(tool.id,list);
+      const key=tool.input==="file"?await saveWorkspaceFiles(tool.id,list):undefined;
       if(request!==token.current)return;
+      if(editDraftId)clearTextDraft(editDraftId);
+      setEditDraftId(editDraftSupported&&key?"studio:"+key:undefined);setRetainEdits(false);
       setFiles(list);restart(n=>n+1);setError("");
       if(tool.input==="file")rememberFiles(selected,tool.id);
     }catch(e){setError(e instanceof Error?e.message:"Unable to open file.");}
@@ -62,11 +67,14 @@ export function Studio({tool}:{tool:Tool}){
     if(tool.input!=="file")return;
     let cancelled=false;
     const current=token.current;
-    void restoreWorkspaceFiles(tool.id).then(async saved=>{
-      if(cancelled||current!==token.current||!saved.length)return;
+    void restoreWorkspaceFileDraft(tool.id).then(async saved=>{
+      if(cancelled||current!==token.current||!saved?.files.length)return;
       try{
-        await validateFiles(tool,saved);
-        if(!cancelled&&current===token.current)setFiles(saved);
+        await validateFiles(tool,saved.files);
+        if(!cancelled&&current===token.current){
+          const key=editDraftSupported&&saved.revision?"studio:"+saved.revision:undefined;
+          setEditDraftId(key);setRetainEdits(!!key&&!!readTextDraft(key));setFiles(saved.files);
+        }
       }catch{/* Old files may no longer match this studio. */}
     });
     return ()=>{cancelled=true;};
@@ -80,9 +88,15 @@ export function Studio({tool}:{tool:Tool}){
       <input ref={picker} hidden aria-label="Open local file" type="file" accept={accept} multiple={tool.multiple} onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value="";}}/>
       <button className="button button-primary" onClick={()=>picker.current?.click()}><FileUp size={17}/>{files.length?tool.multiple?"Add files":"Replace file":tool.multiple?"Choose files":"Choose a file"}</button>
       <span>{files.length?files.length===1?files[0].name:files.length+" files":"or drop "+fileLabel+" here · "+fileSize(tool.maxBytes)+" per file"}{tool.multiple&&<small> · Up to {tool.maxFiles} files, {fileSize(tool.maxInputBatchBytes ?? MAX_BATCH_BYTES)} total</small>}</span>
-      {!!files.length&&<button className="button button-outline" onClick={()=>{token.current++;setFiles([]);void saveWorkspaceFiles(tool.id,[]);restart(n=>n+1);setError("");}}>Clear</button>}
+      {!!files.length&&<button className="button button-outline" onClick={()=>{token.current++;setFiles([]);void saveWorkspaceFiles(tool.id,[]);if(editDraftId)clearTextDraft(editDraftId);setEditDraftId(undefined);setRetainEdits(false);restart(n=>n+1);setError("");}}>Clear</button>}
     </div>}
     {error&&<p className="form-error" role="alert">{error}</p>}
-    {!!ready && <Editor key={revision} id={tool.id} files={files}/>}
+    {!!files.length&&editDraftId&&<label className="visual-row"><span><input type="checkbox" checked={retainEdits} onChange={event=>{
+      const checked=event.target.checked;
+      if(checked)saveTextDraft(editDraftId,{text:"",values:{}});
+      else clearTextDraft(editDraftId);
+      setRetainEdits(checked);
+    }}/> Keep these edits in this tab</span><small>Photo adjustments, page order, and up to 40 PDF text marks, notes, checks or highlights. Export other PDF edits and signatures before refreshing.</small></label>}
+    {!!ready && <Editor key={revision} id={tool.id} files={files} editDraftId={retainEdits?editDraftId:undefined}/>}
   </div>;
 }

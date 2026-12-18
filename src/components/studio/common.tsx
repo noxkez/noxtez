@@ -1,7 +1,7 @@
 "use client";
 import {useState} from "react";
 import {Clipboard,Check} from "lucide-react";
-export type EditorProps={id:string;files:File[]};
+export type EditorProps={id:string;files:File[];editDraftId?:string};
 export function save(name:string,data:Blob|string){
  const url=URL.createObjectURL(typeof data==="string"?new Blob([data],{type:"text/plain;charset=utf-8"}):data);
  const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);

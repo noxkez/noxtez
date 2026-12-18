@@ -6,6 +6,8 @@ import { apply, listItems, type Action, type Item, type Point } from "./pdf-acti
 import { bounds, composeAdded, hitObject, moveObject, objectLabel, type AddedObject, type EditorSnapshot } from "./pdf-object-layer";
 import { textLayer, type Run } from "./pdf-text";
 import { save, Color, Range, errorText, type EditorProps } from "./common";
+import {colorDraft,numberDraft,readEditDraft,writeEditDraft} from "./edit-draft";
+import {safePdfDraftMarks} from "./pdf-edit-draft";
 import { Download, Undo2, Redo2, ZoomIn, ZoomOut } from "lucide-react";
 const modes: Record<string, string> = {
   "pdf-editor": "Add text",
@@ -60,13 +62,14 @@ const directions: Record<string, string> = {
   OCR: "English scans only. Pages containing selectable text are skipped. Review the output for recognition errors.",
 };
 type DocBytes = Uint8Array;
-export default function Advanced({ id, files }: EditorProps) {
-  const [mode, select] = useState(modes[id] || "Add text"),
-    [ink, tint] = useState(initial(modes[id])),
-    [size, setSize] = useState(16);
+export default function Advanced({ id, files, editDraftId }: EditorProps) {
+  const [saved]=useState(()=>readEditDraft(editDraftId));
+  const [mode, select] = useState(()=>typeof saved.mode==="string"&&tools.includes(saved.mode)?saved.mode:modes[id]||"Add text"),
+    [ink, tint] = useState(()=>colorDraft(saved.ink,initial(modes[id]))),
+    [size, setSize] = useState(()=>numberDraft(saved.size,6,60,16));
   const [page, go] = useState(0),
     [pages, total] = useState(0),
-    [zoom, scale] = useState(1);
+    [zoom, scale] = useState(()=>numberDraft(saved.zoom,1,3,1));
   const [model, setModel] = useState<EditorSnapshot>(),
     [history, track] = useState<EditorSnapshot[]>([]),
     [future, redoHistory] = useState<EditorSnapshot[]>([]);
@@ -80,7 +83,7 @@ export default function Advanced({ id, files }: EditorProps) {
   const pageObjects = model?.objects.filter(entry=>entry.page===page) ?? [];
   const selectedMark = pageObjects.find(entry=>entry.id===markId);
   const [choice, choose] = useState(-1),
-    [value, write] = useState(id === "pdf-editor" ? "Approved" : ""),
+    [value, write] = useState(()=>typeof saved.value==="string"?saved.value.slice(0,2000):id==="pdf-editor"?"Approved":""),
     [picture, image] = useState("");
   const [items, list] = useState<Item[]>([]),
     [runs, objects] = useState<Run[]>([]);
@@ -104,9 +107,35 @@ export default function Advanced({ id, files }: EditorProps) {
     abort.current = controller;
     void files[0]
       .arrayBuffer()
-      .then((b) => {
+      .then(async (b) => {
+        if(controller.signal.aborted)return;
+        const bytes=new Uint8Array(b);
+        const stored=safePdfDraftMarks(saved.marks);
+        const restored:AddedObject[]=[];
+        if(stored.length||typeof saved.page==="number"){
+          const engine=await import("pdfjs-dist");
+          engine.GlobalWorkerOptions.workerSrc=new URL("pdfjs-dist/build/pdf.worker.min.mjs",import.meta.url).toString();
+          const task=engine.getDocument({data:bytes.slice(),useSystemFonts:true,useWasm:false});
+          try{
+            const doc=await task.promise;
+            if(doc.numPages<=80){
+              if(Number.isInteger(saved.page)&&typeof saved.page==="number"&&saved.page>=0&&saved.page<doc.numPages&&!controller.signal.aborted)go(saved.page);
+              const geometries=new Map<number,PageViewport>();
+              for(const mark of stored){
+                if(controller.signal.aborted||mark.page>=doc.numPages)continue;
+                if(!geometries.has(mark.page)){
+                  const sheet=await doc.getPage(mark.page+1),unit=sheet.getViewport({scale:1});
+                  geometries.set(mark.page,sheet.getViewport({scale:1200/Math.max(unit.width,unit.height)}));
+                }
+                restored.push({...mark,geometry:geometries.get(mark.page)!});
+              }
+            }
+          }catch{/* Open the unchanged source if an older draft cannot be recovered. */}
+          finally{await task.destroy().catch(()=>{});}
+        }
         if (!controller.signal.aborted) {
-          setModel({bytes:new Uint8Array(b),objects:[]});track([]);redoHistory([]);selectMark(-1);nextId.current=1;
+          setModel({bytes,objects:restored});track([]);redoHistory([]);selectMark(-1);
+          nextId.current=Math.max(0,...restored.map(mark=>mark.id))+1;
         }
       })
       .catch(() => {
@@ -114,7 +143,13 @@ export default function Advanced({ id, files }: EditorProps) {
         working("");
       });
     return () => controller.abort();
-  }, [files]);
+  }, [files,saved]);
+  useEffect(()=>{
+    if(model)writeEditDraft(editDraftId,{mode,ink,size,page,zoom,
+      value:["Add text","Note"].includes(mode)?value:"",
+      marks:safePdfDraftMarks(model.objects),
+    });
+  },[editDraftId,mode,ink,size,page,zoom,value,model]);
   useEffect(() => {
     if (!bytes || !model) return;
     const snapshot = model;

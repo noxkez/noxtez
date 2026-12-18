@@ -9,7 +9,7 @@ const maxDraftFileBytes=25_000_000;
 const maxDraftFiles=12;
 const maxFileAge=12*60*60*1000;
 type TextDraft={text:string;values:Record<string,string>};
-type FileDraft={key:string;tool:string;time:number;files:File[]};
+type FileDraft={key:string;tool:string;time:number;files:File[];revision?:string};
 
 export function readTextDraft(id:string):TextDraft|null {
   try {
@@ -73,9 +73,9 @@ function accessFileDrafts<T>(mode:IDBTransactionMode,op:(store:IDBObjectStore,do
     };
   });
 }
-export async function restoreWorkspaceFiles(tool:string):Promise<File[]>{
+export async function restoreWorkspaceFileDraft(tool:string):Promise<FileDraft|undefined>{
   const key=mayKeepFiles()?tab(false):null;
-  if(!key)return [];
+  if(!key)return undefined;
   try {
     const result=await accessFileDrafts<FileDraft|undefined>("readonly",(store,done)=>{
       const request=store.get(key);
@@ -83,14 +83,17 @@ export async function restoreWorkspaceFiles(tool:string):Promise<File[]>{
     });
     return mayKeepFiles()&&result?.tool===tool&&Date.now()-result.time<maxFileAge&&
       Array.isArray(result.files)&&result.files.length<=maxDraftFiles&&result.files.every(f=>f instanceof File)&&
-      result.files.reduce((sum,file)=>sum+file.size,0)<=maxDraftFileBytes?result.files:[];
-  }catch{return [];}
+      result.files.reduce((sum,file)=>sum+file.size,0)<=maxDraftFileBytes?result:undefined;
+  }catch{return undefined;}
 }
-export async function saveWorkspaceFiles(tool:string,files:File[]):Promise<void>{
+export async function restoreWorkspaceFiles(tool:string):Promise<File[]>{
+  return (await restoreWorkspaceFileDraft(tool))?.files??[];
+}
+export async function saveWorkspaceFiles(tool:string,files:File[]):Promise<string|undefined>{
   const key=tab(!!files.length&&mayKeepFiles());
   if(!key)return;
   try {
-    await accessFileDrafts<void>("readwrite",(store,done)=>{
+    return await accessFileDrafts<string|undefined>("readwrite",(store,done)=>{
       const all=store.getAll();
       all.onsuccess=()=>{
         const time=Date.now();
@@ -104,7 +107,8 @@ export async function saveWorkspaceFiles(tool:string,files:File[]):Promise<void>
         for(const [i,entry] of remaining.entries()){
           if(i>=maxFileDrafts-1 || time-entry.time>=maxFileAge)store.delete(entry.key);
         }
-        store.put({key,tool,time,files} satisfies FileDraft);done(undefined);
+        const revision=crypto.randomUUID();
+        store.put({key,tool,time,files,revision} satisfies FileDraft);done(revision);
       };
     });
   } catch{/* Do not prevent processing if the browser declines file storage. */}
