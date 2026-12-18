@@ -16,3 +16,7 @@
 .results :is(th,td) { border-bottom:1px solid var(--line); text-align:left; padding:8px 5px; white-space:nowrap; }
 .results caption { font-weight:750; text-align:left; padding-block:8px; }
 .results small { color:var(--muted); }
+
+.filters { min-inline-size:0; margin:12px 0 0; padding:6px 10px 10px; border:1px solid var(--line); border-radius:10px; }
+.filters legend { font-weight:750; }
+.filters input[type=date] { min-width:0; width:100%; }

@@ -1,3 +1,4 @@
+import {readFile} from "node:fs/promises";
 import {expect,test,type Page} from "@playwright/test";
 import {strToU8,zipSync} from "fflate";
 
@@ -47,4 +48,26 @@ test("Excel sheet selection and Excel serial-date mapping produce a real compari
   await page.getByRole("button",{name:"Analyze sales",exact:true}).click();
   await expect(report).toContainText("Sales fell by 25.00 (25.0%)");
   await expect(report).toContainText("2024-01-02");
+});
+
+test("daily chart keeps absent observations as gaps and downloads exact comparison CSV",async({page})=>{
+  await page.setViewportSize({width:360,height:780});
+  const file={name:"daily.csv",mimeType:"text/csv",buffer:Buffer.from("Day,Product,Net sales,Currency\n2026-04-01,Tea,100.00,USD\n2026-04-03,Tea,130.00,USD\n2026-04-04,Tea,-12.34,USD\n2026-04-05,Tea,0.00,USD\n2026-04-06,Coffee,102.15,USD")};
+  const report=await open(page,file);
+  await page.getByLabel("Days in each period",{exact:true}).fill("3");
+  await page.getByRole("button",{name:"Analyze sales",exact:true}).click();
+  const chart=report.getByRole("img",{name:"Daily recorded amounts across the previous and latest periods"});
+  await expect(chart).toBeVisible();
+  await expect(chart.locator('[data-series="previous"]')).toHaveCount(2);
+  await expect(chart.locator('[data-series="current"]')).toHaveCount(3);
+  await report.getByText("View daily amounts and row counts",{exact:true}).click();
+  const table=report.getByRole("region",{name:"Daily sales table"});
+  await expect(table.getByRole("row").nth(2)).toContainText("No usable rows");
+  await expect(table.getByRole("row").nth(2)).toContainText("0.00 USD");
+  const [download]=await Promise.all([page.waitForEvent("download"),report.getByRole("button",{name:"Download analysis CSV",exact:true}).click()]);
+  const csv=await readFile(await download.path(),"utf8");
+  expect(csv).toContain("Daily,Day 2,2026-04-02,2026-04-05,,0.00,,0,1,USD,No usable rows in one or both periods for this day");
+  expect(csv).toContain("Daily,Day 1,2026-04-01,2026-04-04,100.00,-12.34,-112.34,1,1,USD");
+  expect(csv).toContain("Breakdown,Coffee");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

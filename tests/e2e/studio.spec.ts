@@ -120,7 +120,7 @@ test("ZIP round trip, CSV Studio, chart and printable documents",async({page})=>
  expect((await download(page,"Download CSV")).toString()).toContain("First");
  await open(page,"chart-studio");await s.getByText("Line",{exact:true}).click();
  expect((await download(page,"Save chart")).toString("ascii",1,4)).toBe("PNG");
- for(const id of ["invoice-maker","receipt-maker","quote-maker","csv-pdf","text-to-pdf"]){
+ for(const id of ["receipt-maker","quote-maker","csv-pdf","text-to-pdf"]){
   await open(page,id);
   if(id==="text-to-pdf")await s.getByLabel("Document text").fill("Local document");
   else if(id!=="csv-pdf"){

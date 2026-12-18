@@ -1,4 +1,4 @@
-import {parseDelimitedRows,type CsvDelimiter} from "./csv";
+import {encodeCsv,parseDelimitedRows,type CsvDelimiter} from "./csv";
 export const MAX_SALES_BYTES=8_000_000;
 const DAY=86_400_000;
 const monthNames=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
@@ -116,6 +116,9 @@ export function compareSales(source:ReturnType<typeof salesEntries>,days:number,
   if(!Number.isInteger(end))throw Error("Choose a valid period end date.");
   const currentStart=end-days+1,priorStart=currentStart-days,priorEnd=currentStart-1;
   const previous={amount:0,count:0},current={amount:0,count:0};
+  const daily=Array.from({length:days},(_,index)=>({
+    previous:{date:priorStart+index,amount:0,count:0},current:{date:currentStart+index,amount:0,count:0},
+  }));
   const currencies=new Set<string>();
   const groups=new Map<string,{label:string,previous:number,current:number}>();
   for(const entry of source.data){
@@ -124,9 +127,13 @@ export function compareSales(source:ReturnType<typeof salesEntries>,days:number,
     const group=groups.get(entry.group)??{label:entry.group,previous:0,current:0};
     if(entry.date<currentStart){
       previous.amount=integer(previous.amount+entry.amount);previous.count++;
+      const day=daily[entry.date-priorStart].previous;
+      day.amount=integer(day.amount+entry.amount);day.count++;
       group.previous=integer(group.previous+entry.amount);
     }else{
       current.amount=integer(current.amount+entry.amount);current.count++;
+      const day=daily[entry.date-currentStart].current;
+      day.amount=integer(day.amount+entry.amount);day.count++;
       group.current=integer(group.current+entry.amount);
     }
     groups.set(entry.group,group);
@@ -136,11 +143,49 @@ export function compareSales(source:ReturnType<typeof salesEntries>,days:number,
   const change=integer(current.amount-previous.amount);
   const breakdown=[...groups.values()].map(group=>({...group,change:integer(group.current-group.previous)}))
     .sort((a,b)=>Math.abs(b.change)-Math.abs(a.change)||a.label.localeCompare(b.label));
-  return {current,previous,change,percentage:previous.amount>0?change/previous.amount*100:undefined,
+  return {current,previous,daily,change,percentage:previous.amount>0?change/previous.amount*100:undefined,
     breakdown,largestDrop:breakdown.filter(row=>row.change<0).reduce<(typeof breakdown)[number]|undefined>((biggest,row)=>!biggest||row.change<biggest.change?row:biggest,undefined),
     comparable,currency:[...currencies][0]??"",priorStart,priorEnd,currentStart,end,days};
 }
 export function salesMoney(cents:number) {
   const absolute=Math.abs(cents);
   return (cents<0?"−":"")+Math.trunc(absolute/100).toLocaleString("en-US")+"."+String(absolute%100).padStart(2,"0");
+}
+
+type Comparison=ReturnType<typeof compareSales>;
+type AnalysisQuality=Omit<ReturnType<typeof salesEntries>,"data">;
+type ReportOptions={metric:string;dateColumn:string;breakdown?:string;filter?:string;findings:string};
+function exactCsvMoney(cents:number){
+  const number=Math.abs(cents);
+  // This value only ever contains digits, a known sign and a decimal point.
+  // Keeping it as an exact decimal string avoids floating-point conversion.
+  return {toString:()=>(cents<0?"-":"")+Math.trunc(number/100)+"."+String(number%100).padStart(2,"0")};
+}
+const safeReportText=(value:string)=>/^[\t\r\n]/u.test(value)?"'"+value:value;
+export function salesReportCsv(result:Comparison,quality:AnalysisQuality,options:ReportOptions){
+  const rows:unknown[][]=[["Section","Item","Previous date or range","Latest date or range","Previous amount","Latest amount","Recorded change","Previous rows","Latest rows","Currency","Note"]];
+  const row=(section:string,item:string,previousDate:string,latestDate:string,previousAmount:number|undefined,latestAmount:number|undefined,change:number|undefined,previousRows:number|string,latestRows:number|string,note="")=>{
+    rows.push([section,safeReportText(item),previousDate,latestDate,
+      previousAmount===undefined?"":exactCsvMoney(previousAmount),latestAmount===undefined?"":exactCsvMoney(latestAmount),change===undefined?"":exactCsvMoney(change),
+      previousRows,latestRows,safeReportText(result.currency),safeReportText(note)]);
+  };
+  row("Comparison",options.metric,dateLabel(result.priorStart)+" to "+dateLabel(result.priorEnd),dateLabel(result.currentStart)+" to "+dateLabel(result.end),
+    result.previous.count?result.previous.amount:undefined,result.current.count?result.current.amount:undefined,result.comparable?result.change:undefined,result.previous.count,result.current.count,
+    result.comparable?"Equal periods; recorded change only":"Coverage insufficient for a reliable comparison");
+  const info=(item:string,note:string)=>row("Report details",item,"","",undefined,undefined,undefined,"","",note);
+  info("Findings",options.findings);
+  info("Date column",options.dateColumn);
+  if(options.breakdown)info("Breakdown column",options.breakdown);
+  if(options.filter)info("Applied filter",options.filter);
+  info("Recorded date range",dateLabel(quality.first)+" to "+dateLabel(quality.last));
+  info("Excluded rows",quality.filtered+" outside filter; "+quality.invalidDate+" invalid dates; "+quality.invalidAmount+" invalid amounts; "+quality.missingOrder+" missing order ID; "+quality.missingCurrency+" missing currency; "+quality.repeated+" repeated orders");
+  for(const pair of result.daily){
+    const {previous,current}=pair;
+    row("Daily","Day "+(current.date-result.currentStart+1),dateLabel(previous.date),dateLabel(current.date),previous.count?previous.amount:undefined,
+      current.count?current.amount:undefined,previous.count&&current.count&&Number.isSafeInteger(current.amount-previous.amount)?current.amount-previous.amount:undefined,
+      previous.count,current.count,previous.count&&current.count?"":"No usable rows in one or both periods for this day");
+  }
+  if(options.breakdown)for(const group of result.breakdown)
+    row("Breakdown",group.label,"","",group.previous,group.current,result.comparable?group.change:undefined,"","","Recorded totals only");
+  return encodeCsv(rows);
 }

@@ -91,7 +91,7 @@ const entries:[CategoryId,Studio,string,string,string,string][]=[
   ["data","files","csv-studio","CSV Studio","Edit cells, search, sort and export a spreadsheet in your browser.","CSV"],
   ["data","files","chart-studio","Chart Maker","Turn two columns of CSV into a bar or line chart and save the result.","PNG"],
   ["pdf","files","text-to-pdf","Text to PDF","Lay out a plain text document across printable PDF pages.","PDF"],
-  ["business","files","invoice-maker","Invoice Maker","Build a downloadable invoice with item quantities, pricing and an optional tax rate.","PDF"],
+  ["business","files","invoice-maker","Invoice Maker","Build a printable multi-item invoice with customer/account number, billing and shipping addresses, discounts and manual tax rates.","PDF"],
   ["business","files","receipt-maker","Receipt Maker","Generate a dated payment receipt with amount, method and reference.","PDF"],
   ["business","files","quote-maker","Quotation Maker","Prepare an itemized estimate with a validity period and project notes.","PDF"],
   ["data","files","csv-pdf","CSV to PDF","Create a printable table from CSV with repeatable column headings.","PDF"],
@@ -117,8 +117,8 @@ export const studioTools:Definition[]=entries.map(([category,studio,id,title,des
   const batchCsv=id==="csv-split"||id==="csv-append";
   const append=id==="csv-append";
   const aliases=id==="csv-split"?" split chunk partition batch group divide separate":append?" append stack concatenate combine merge union bulk":"";
-  return {id,studio,title,category,description,formats,output,keywords:(id+" "+title+" "+description+aliases).toLowerCase(),
+  return {id,studio,title,category,description,formats,output,keywords:(id+" "+title+" "+description+aliases+(id==="invoice-maker"?" customer account number invoice PO tax ID SKU HSN SAC due payment terms printable PDF":"")).toLowerCase(),
     input:formats||studio==="media"||id.startsWith("zip-")?"file":undefined,
-    guide:description+" "+(batchCsv?(append?"Select 2–12 UTF-8 files, choose how to handle different headers, then download the result. The total input limit is 8 MB.":"Select a UTF-8 CSV, choose rows per file or a grouping column, then download parts individually or as a ZIP.")+" Your files stay in this tab.":hints[studio]),
+    guide:description+" "+(batchCsv?(append?"Select 2–12 UTF-8 files, choose how to handle different headers, then download the result. The total input limit is 8 MB.":"Select a UTF-8 CSV, choose rows per file or a grouping column, then download parts individually or as a ZIP.")+" Your files stay in this tab.":id==="invoice-maker"?"Enter invoice details and item quantities, discount and tax percentages, then review and download a printable local PDF. Rates are supplied manually. Nothing is sent.":hints[studio]),
     maxInputBytes:batchCsv?4_000_000:id==="html-format"?100_000:undefined,maxInputBatchBytes:append?8_000_000:undefined,multiple:append||id==="zip-create",maxFiles:append?12:id==="zip-create"?40:1};
 });

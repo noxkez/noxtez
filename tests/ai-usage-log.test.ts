@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {test} from "node:test";
-import {analyzeAiUsageLog} from "../src/engine/ai-usage-log";
+import {analyzeAiUsageLog,exportUsageGroupsCsv} from "../src/engine/ai-usage-log";
 
 const first={timestamp:"2026-03-10T01:00:00+02:00",model:"alpha",inputTokens:3,outputTokens:8,latencyMs:50,status:"ok",costUsd:"0.000001"};
 const second={timestamp:"2026-03-09T23:01:00Z",model:"alpha",inputTokens:4,outputTokens:6,latencyMs:100,status:"error",costUsd:"0.000004"};
@@ -33,4 +33,34 @@ test("bad dates, unsupported fields, malformed rows and excessive input produce 
   assert.throws(()=>analyzeAiUsageLog("timestamp,model\n2026-01-02,alpha","csv"),/Missing CSV columns/);
   assert.throws(()=>analyzeAiUsageLog("timestamp,model,inputTokens,outputTokens\n2026-01-02,alpha,50","csv"),/field count/);
   assert.throws(()=>analyzeAiUsageLog(" ".repeat(512_001),"csv"),/512 KB/);
+});
+
+test("JSON Lines and tab imports retain valid totals and include original-line errors",()=>{
+  const jsonl="\uFEFF"+JSON.stringify(first)+"\n\n"+JSON.stringify(second);
+  assert.equal(analyzeAiUsageLog(jsonl,"jsonl","model").summary.totalTokens,21);
+  assert.throws(()=>analyzeAiUsageLog(jsonl+"\n{bad","jsonl"),/at line 4/);
+  const tsv="timestamp\tmodel\tinputTokens\toutputTokens\n2026-03-09\tworking model\t50\t10";
+  assert.equal(analyzeAiUsageLog(tsv,"csv","model","",{delimiter:"\t"}).summary.totalTokens,60);
+});
+test("combined inclusive UTC dates/model/status filters retain selected metric coverage",()=>{
+  const text=JSON.stringify([first,second,third,{...second,timestamp:"2026-03-10T00:01:00Z"}]);
+  const report=analyzeAiUsageLog(text,"json","day-model","0.000004",{from:"2026-03-09",to:"2026-03-09",model:"ALPHA",status:"error"});
+  assert.equal(report.inputRecords,4);
+  assert.equal(report.summary.requests,1);
+  assert.equal(report.summary.knownLatency,1);
+  assert.equal(report.summary.failureRate,1);
+  assert.equal(report.budget?.comparison,"within");
+  assert.equal(analyzeAiUsageLog(text,"json","day","",{status:"unknown"}).summary.knownStatus,0);
+  assert.equal(analyzeAiUsageLog(text,"json","day","1",{model:"unmatched"}).budget,null);
+  assert.throws(()=>analyzeAiUsageLog(text,"json","day","",{from:"2026-03-11",to:"2026-03-10"}),/on or before/);
+});
+test("nearest-rank percentiles ignore missing values and grouped CSV sanitizes model IDs",()=>{
+  const rows=[...Array.from({length:20},(_,i)=>({...first,model:"=example",latencyMs:i+1})),{...third,model:"=example"}];
+  const report=analyzeAiUsageLog(JSON.stringify(rows),"json","model");
+  assert.equal(report.summary.knownLatency,20);
+  assert.equal(report.summary.p50LatencyMs,10);
+  assert.equal(report.summary.p95LatencyMs,19);
+  assert.equal(report.summary.p99LatencyMs,20);
+  assert.match(exportUsageGroupsCsv(report),/p50LatencyMs,p95LatencyMs,p99LatencyMs/);
+  assert.match(exportUsageGroupsCsv(report),/,'=example,21,/);
 });

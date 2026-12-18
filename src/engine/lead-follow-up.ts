@@ -73,3 +73,20 @@ export function leadQueueCalendar(leads:Lead[],reference:number,now=new Date(),u
 export function localLeadDay(now=new Date()){
   return now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
 }
+
+export type LeadEdit={date:string;action:string};
+export function reviseLead(lead:Lead,edit:LeadEdit):Lead{
+  if(lead.closed)throw Error("Closed and opted-out leads cannot be edited here.");
+  const date=edit.date?parseSalesDate(edit.date,"iso"):undefined;
+  if(edit.date&&date===undefined)throw Error("Enter a valid follow-up date.");
+  if(edit.action.length>500)throw Error("Keep the next action to 500 characters or less.");
+  return {...lead,date,rawDate:edit.date,action:edit.action.trim()};
+}
+export function searchLeads(leads:Lead[],query:string){
+  const terms=query.normalize("NFKC").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if(!terms.length)return leads;
+  return leads.filter(({name,status,action})=>{
+    const text=[name,status,action].join(" ").normalize("NFKC").toLowerCase();
+    return terms.every(term=>text.includes(term));
+  });
+}

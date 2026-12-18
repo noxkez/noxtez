@@ -1,14 +1,55 @@
 "use client";
 import {useEffect,useState} from "react";
 import {xlsxBook} from "@/engine/office";
-import {csvSalesTable,compareSales,dateLabel,MAX_SALES_BYTES,parseSalesDate,salesEntries,salesMoney,salesTable,suggestSalesMapping,type DateFormat,type SalesMapping,type SalesTable} from "@/engine/sales-analysis";
+import {csvSalesTable,compareSales,dateLabel,MAX_SALES_BYTES,parseSalesDate,salesEntries,salesMoney,salesReportCsv,salesTable,suggestSalesMapping,type DateFormat,type SalesMapping,type SalesTable} from "@/engine/sales-analysis";
 import {inspectFile,readUtf8File} from "@/lib/files";
-import {Copy,errorText,type EditorProps} from "./common";
+import {Copy,errorText,save,type EditorProps} from "./common";
 import styles from "./sales-analysis.module.css";
 
 const formats:Record<DateFormat,string>={iso:"YYYY-MM-DD (also ISO timestamps)","day-first":"DD/MM/YYYY","month-first":"MM/DD/YYYY",tally:"D-MMM-YYYY (for example, 5-Apr-2026)",excel:"Excel numbers (1900 date system)"};
 type Book=Awaited<ReturnType<typeof xlsxBook>>;
 type Output=ReturnType<typeof compareSales>&{quality:Omit<ReturnType<typeof salesEntries>,"data">};
+function DailySales({result,money}:{result:Output;money:(value:number)=>string}){
+  const values=result.daily.flatMap(({previous,current})=>[previous,current].filter(day=>day.count).map(day=>day.amount));
+  const low=Math.min(0,...values),high=Math.max(0,...values);
+  const width=600,height=168,padding=14,span=high-low||1;
+  const x=(index:number)=>result.days===1?width/2:padding+index*(width-2*padding)/(result.days-1);
+  const y=(amount:number)=>height-padding-(amount-low)*(height-2*padding)/span;
+  function plot(series:"previous"|"current"){
+    let connected=false;
+    let path="";
+    const points=result.daily.flatMap((pair,index)=>{
+      const day=pair[series];
+      if(!day.count){connected=false;return [];}
+      path+=(connected?"L":"M")+x(index)+" "+y(day.amount)+" ";
+      connected=true;
+      return [{index,day}];
+    });
+    return <g className={series==="previous"?styles.previousLine:styles.currentLine}>
+      <path d={path}/>
+      {points.map(({index,day})=><circle key={index} cx={x(index)} cy={y(day.amount)} r={result.days>80?1.8:2.9} data-series={series}>
+        <title>{dateLabel(day.date)}: {money(day.amount)} ({day.count} {day.count===1?"row":"rows"})</title>
+      </circle>)}
+    </g>;
+  }
+  return <section className={styles.trend} aria-labelledby="sales-daily-title">
+    <h2 id="sales-daily-title">Daily comparison</h2>
+    <p>Days are paired by position in each period. Gaps mean no usable rows, not zero sales.</p>
+    <div className={styles.legend}><span className={styles.previousKey}>Previous period</span><span className={styles.currentKey}>Latest period</span></div>
+    {values.length>0?<><svg role="img" aria-label="Daily recorded amounts across the previous and latest periods" viewBox={"0 0 "+width+" "+height} className={styles.chart}>
+      {[padding,y(0),height-padding].map((point,index)=><line key={index} x1={padding} x2={width-padding} y1={point} y2={point} className={styles.grid}/>)}
+      {plot("previous")}{plot("current")}
+    </svg><div className={styles.scale}><span>Day 1{result.days>1?" to "+result.days:""} of each period</span><span>Scale: {money(low)} to {money(high)}</span></div></>:<p>No usable rows in these periods.</p>}
+    <details className={styles.quality}>
+      <summary>View daily amounts and row counts</summary>
+      <div className={styles.scroll} role="region" aria-label="Daily sales table" tabIndex={0}>
+        <table><thead><tr><th scope="col">Day</th><th scope="col">Previous date</th><th scope="col">Previous amount</th><th scope="col">Previous rows</th><th scope="col">Latest date</th><th scope="col">Latest amount</th><th scope="col">Latest rows</th></tr></thead><tbody>
+          {result.daily.map(({previous,current},index)=><tr key={current.date}><th scope="row">{index+1}</th><td>{dateLabel(previous.date)}</td><td>{previous.count?money(previous.amount):"No usable rows"}</td><td>{previous.count}</td><td>{dateLabel(current.date)}</td><td>{current.count?money(current.amount):"No usable rows"}</td><td>{current.count}</td></tr>)}
+        </tbody></table>
+      </div>
+    </details>
+  </section>;
+}
 export default function SalesAnalysis({files}:EditorProps){
   const file=files[0];
   const [book,setBook]=useState<Book>([]);
@@ -150,6 +191,21 @@ export default function SalesAnalysis({files}:EditorProps){
         <dl><dt>Change</dt><dd>{result.comparable?money(result.change):"Not comparable"}</dd><dd>{result.comparable&&result.percentage!==undefined?result.percentage.toFixed(1)+"%":"Percentage unavailable"}</dd></dl>
       </div>
       <div className={styles.conclusion} role="status"><h2>What changed?</h2><p>{notes}</p><Copy text={notes} label="Copy findings"/></div>
+      <DailySales result={result} money={money}/>
+      <div className={styles.export}>
+        <button type="button" className="button button-outline" onClick={()=>{
+          if(!table)return;
+          const csv=salesReportCsv(result,result.quality,{
+            metric:table.headers[map.amount],
+            dateColumn:table.headers[map.date],
+            breakdown:map.group===undefined?undefined:table.headers[map.group],
+            filter:map.filter===undefined?undefined:table.headers[map.filter]+" = "+(map.filterValue??""),
+            findings:notes,
+          });
+          save("sales-analysis.csv",new Blob([csv],{type:"text/csv;charset=utf-8"}));
+        }}>Download analysis CSV</button>
+        <p>Includes period totals, all daily pairs and groups, and data quality notes.</p>
+      </div>
       {map.group!==undefined&&result.breakdown.length>0&&<div><h2>Breakdown</h2><p>Largest movements first. Showing {Math.min(20,result.breakdown.length)} of {result.breakdown.length} groups.</p><div className={styles.scroll} role="region" aria-label="Sales breakdown by group" tabIndex={0}>
         <table><thead><tr><th scope="col">Group</th><th scope="col">Previous</th><th scope="col">Latest</th><th scope="col">Change</th></tr></thead><tbody>
         {result.breakdown.slice(0,20).map(group=><tr key={group.label}><th scope="row">{group.label}</th><td>{money(group.previous)}</td><td>{money(group.current)}</td><td>{money(group.change)}</td></tr>)}

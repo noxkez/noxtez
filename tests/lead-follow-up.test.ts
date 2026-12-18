@@ -41,3 +41,17 @@ test("calendar contains grouped generic dates with today's catch-up and no lead 
  assert.doesNotMatch(ics,/Asha|Ravi|Casey|Lena|Mina|external|ATTENDEE|ORGANIZER/);
  assert.throws(()=>leadQueueCalendar([],ref),/1–100/);
 });
+
+test("updates a lead locally without touching the import or allowing closed lead edits",async()=>{
+  const {reviseLead,searchLeads}=await import("../src/engine/lead-follow-up");
+  const existing={row:2,name:"Zoë Rao",rawDate:"2026-01-10",date:20463,status:"New",action:"Call later",closed:false};
+  const updated=reviseLead(existing,{date:"2026-02-20",action:"  Review estimate  "});
+  assert.equal(existing.rawDate,"2026-01-10");
+  assert.equal(updated.rawDate,"2026-02-20");
+  assert.equal(updated.action,"Review estimate");
+  assert.deepEqual(searchLeads([updated],"ZOË estimate"),[updated]);
+  assert.deepEqual(searchLeads([updated],"Call"),[]);
+  assert.equal(reviseLead(existing,{date:"",action:""}).date,undefined);
+  assert.throws(()=>reviseLead(existing,{date:"2026-02-30",action:""}));
+  assert.throws(()=>reviseLead({...existing,closed:true},{date:"",action:""}));
+});

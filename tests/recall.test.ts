@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {checkAnswer,missedCards,readDeck,resultsCsv} from "../src/engine/recall";
+import {checkAnswer,missedCards,readDeck,resultsCsv,readPortableDeck,portableDeck,orderCards} from "../src/engine/recall";
 
 test("reads UTF-8 TSV and the plain-text notation without inventing answers",()=>{
   const [a,b]=readDeck("\uFEFFcapital of Japan?\tTokyo | 東京\r\n\r\naccent :: café\r\n");
@@ -26,4 +26,27 @@ test("grades only accepted answers; revealed and incorrect cards can be practice
   assert.deepEqual(missedCards(attempts).map(card=>card.id),[2,3]);
   assert.throws(()=>checkAnswer(cards[0],"  "),/Type an answer/);
   assert.match(resultsCsv(attempts),/Question B,'=WRONG,'=X,incorrect/);
+});
+
+test("portable decks preserve literal separators, scripts and exact settings, but no attempt data",()=>{
+  const deck=[{id:9,prompt:"Pipe | or tab\t?",answers:["पाइप |","a :: b"]}];
+  const settings={strict:true,mode:"test",shuffle:true} as const;
+  const json=portableDeck(deck,settings);
+  const restored=readPortableDeck(json);
+  assert.deepEqual(restored.settings,settings);
+  assert.deepEqual(restored.cards,[{...deck[0],id:1}]);
+  assert.doesNotMatch(json,/attempts|"id"/);
+  assert.equal(checkAnswer(restored.cards[0],"पाइप |",true).status,"correct");
+});
+test("portable import rejects corrupt data and shuffle preserves original order",()=>{
+  assert.throws(()=>readPortableDeck("{broken}"),/not valid JSON/);
+  assert.throws(()=>readPortableDeck('{"format":"noxtez-recall","version":2}'),/version 1/);
+  const deck=readDeck("A\t1\nB\t2\nC\t3");
+  const settings={strict:false,mode:"practice",shuffle:true} as const;
+  const bad=JSON.parse(portableDeck(deck,settings));
+  bad.cards[0].answers=[42];
+  assert.throws(()=>readPortableDeck(JSON.stringify(bad)),/Card 1/);
+  assert.deepEqual(orderCards(deck,true,()=>0).map(card=>card.prompt),["B","C","A"]);
+  assert.deepEqual(deck.map(card=>card.prompt),["A","B","C"]);
+  assert.deepEqual(orderCards(deck,false,()=>0),deck);
 });

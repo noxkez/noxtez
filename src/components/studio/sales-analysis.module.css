@@ -17,3 +17,20 @@
 .scroll td{white-space:nowrap}
 .quality summary{cursor:pointer;font-weight:650}
 .quality p{margin-top:.6rem}
+.trend{display:grid;gap:.65rem;min-width:0;padding:1rem;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.legend,.scale,.export{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.1rem;min-width:0}
+.legend,.scale{color:var(--muted);font-size:.83rem}
+.legend span{display:inline-flex;align-items:center;gap:.5rem}
+.legend span::before{content:"";width:1.5rem;border-top:3px solid}
+.legend .previousKey::before{border-color:var(--muted);border-top-style:dashed}
+.legend .currentKey::before{border-color:var(--accent-strong)}
+.chart{display:block;max-width:100%;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.chart path{fill:none;stroke:currentColor;stroke-width:2px;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.chart circle{fill:currentColor}
+.previousLine{color:var(--muted)}
+.previousLine path{stroke-dasharray:4px 4px}
+.currentLine{color:var(--accent-strong)}
+.grid{stroke:var(--line);stroke-width:1px;vector-effect:non-scaling-stroke}
+.scale{justify-content:space-between;overflow-wrap:anywhere}
+.export{padding:.65rem 0}
+.export button{min-height:44px}

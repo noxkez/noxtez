@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {convertSubtitles} from "../src/engine/subtitles";
+import {convertSubtitles,parseSubtitleEditTime,formatSubtitleEditTime} from "../src/engine/subtitles";
 
 const srt = "1\n00:00:01,050 --> 00:00:02,500\nनमस्ते • తెలుగు\nಕನ್ನಡ • தமிழ்\n\n2\n00:00:02,500 --> 00:00:04,000\nこんにちは\n";
 const vtt = "WEBVTT\n\n1\n00:00:01.050 --> 00:00:02.500\nनमस्ते • తెలుగు\nಕನ್ನಡ • தமிழ்\n\n2\n00:00:02.500 --> 00:00:04.000\nこんにちは\n";
@@ -79,4 +79,37 @@ test("offers Subtitle Studio only for detected caption files", async()=>{
   }
   const fake=new File(["I am not a cue"],"not-captions.srt");
   assert.equal(supportsInspectedFile(tool,fake,await inspectFile(fake)),false);
+});
+
+test("two-point sync corrects drift with exact rounded milliseconds and keeps the caption content",()=>{
+  const source="1\n00:00:01,000 --> 00:00:02,000\nதமிழ்\n\n2\n00:00:03,000 --> 00:00:04,000\nతెలుగు • ಕನ್ನಡ • हिन्दी\n";
+  const anchors={sourceStart:1000,sourceEnd:4000,targetStart:2000,targetEnd:6000};
+  const result=convertSubtitles(source,"vtt",0,20,{anchors});
+  assert.deepEqual(result.cues.map(cue=>[cue.start,cue.end]),[[2000,3333],[4667,6000]]);
+  assert.match(result.text,/00:00:04.667 --> 00:00:06.000\nతెలుగు • ಕನ್ನಡ • हिन्दी/);
+  assert.throws(()=>convertSubtitles(source,"vtt",1,20,{anchors}),/either a fixed offset/);
+  assert.throws(()=>convertSubtitles(source,"vtt",0,20,{anchors:{...anchors,targetEnd:100}}),/second anchor/);
+  assert.throws(()=>convertSubtitles(source,"vtt",0,20,{anchors:{sourceStart:2000,sourceEnd:4000,targetStart:0,targetEnd:4000}}),/before 00:00:00/);
+  assert.equal(parseSubtitleEditTime("00:00:02,250"),2250);
+  assert.equal(parseSubtitleEditTime("00:02.250"),2250);
+  assert.equal(formatSubtitleEditTime(2250),"00:00:02.250");
+  assert.throws(()=>parseSubtitleEditTime("1s"),/Invalid timestamp/);
+});
+
+test("cue edits target only the final timeline and reject unsafe output",()=>{
+  const result=convertSubtitles(srt,"srt",500,20,{cueTimes:{2:{start:2400,end:2999}}});
+  assert.deepEqual(result.cues.map(cue=>[cue.start,cue.end]),[[1550,3000],[2400,2999]]);
+  assert.equal(result.overlaps,1);
+  assert.match(result.text,/00:00:02,400 --> 00:00:02,999\nこんにちは/);
+  assert.throws(()=>convertSubtitles(srt,"srt",500,20,{cueTimes:{2:{start:1500,end:2999}}}),/start times must be in order/);
+  assert.throws(()=>convertSubtitles(srt,"srt",500,20,{cueTimes:{2:{start:2400,end:2300}}}),/end must follow start/);
+});
+
+test("quality CSV includes every flagged cue with spreadsheet-safe timestamps",()=>{
+  const source=Array.from({length:105},(_,i)=>String(i+1)+"\n00:00:01,000 --> 00:00:01,500\n=தமிழ்").join("\n\n");
+  const result=convertSubtitles(source,"srt");
+  assert.equal(result.quality.rows.length,100);
+  assert.equal(result.qaCsv.trim().split("\r\n").length,106);
+  assert.match(result.qaCsv,/\r\n105,00:00:01.000,00:00:01.500,500,"Overlaps an earlier cue; Short cue: 500 ms"/);
+  assert.doesNotMatch(result.qaCsv,/தமிழ்/);
 });

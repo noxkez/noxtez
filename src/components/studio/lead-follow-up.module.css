@@ -9,3 +9,7 @@
 .rows{display:grid;gap:.6rem;padding:0;list-style:none}
 .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:.75rem;min-width:0}
 .row div{display:grid;gap:.2rem;min-width:0;overflow-wrap:anywhere}
+.planner,.panel{grid-template-columns:minmax(0,1fr)}
+.row .rowActions{display:flex;flex-wrap:wrap;gap:.45rem;max-width:100%}
+.edit{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;flex:1 0 100%;min-width:0;border-top:1px solid var(--line);padding-top:.65rem}
+.edit input,.edit textarea{max-width:100%;min-width:0}

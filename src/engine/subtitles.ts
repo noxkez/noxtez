@@ -1,5 +1,8 @@
 export type SubtitleFormat = "srt" | "vtt";
 type Cue = { start: number; end: number; text: string; id?: string; settings?: string };
+type TimePair = {start:number;end:number};
+export type SubtitleAnchors = {sourceStart:number;sourceEnd:number;targetStart:number;targetEnd:number};
+export type SubtitleTimingOptions = {anchors?:SubtitleAnchors; cueTimes?:Record<number,TimePair>};
 const MAX_CHARS = 1_000_000;
 const MAX_QA_ROWS = 100;
 const MAX_CUES = 20_000;
@@ -32,10 +35,33 @@ function stamp(ms: number, format: SubtitleFormat) {
     (format === "srt" ? "," : ".") + String(ms % 1000).padStart(3, "0");
 }
 
-export function convertSubtitles(source: string, output: SubtitleFormat, offset = 0, readingLimit = 20) {
+export function parseSubtitleEditTime(value:string) {
+  return milliseconds(value.trim().replace(",","."),"vtt");
+}
+export function formatSubtitleEditTime(value:number) { return stamp(value,"vtt"); }
+
+function anchorMap(anchors:SubtitleAnchors) {
+  const {sourceStart,sourceEnd,targetStart,targetEnd}=anchors;
+  if([sourceStart,sourceEnd,targetStart,targetEnd].some(n=>!Number.isSafeInteger(n)||n<0))throw new Error("Enter four valid anchor timestamps.");
+  if(sourceEnd<=sourceStart||targetEnd<=targetStart)throw new Error("In both pairs, the second anchor must be later than the first.");
+  const input=BigInt(sourceEnd)-BigInt(sourceStart);
+  const output=BigInt(targetEnd)-BigInt(targetStart);
+  return (time:number)=>{
+    // Do not let floating-point rounding move a cue outside the user's times.
+    const numerator=BigInt(targetStart)*input+(BigInt(time)-BigInt(sourceStart))*output;
+    if(numerator<0n)throw new Error("Retiming places a timestamp before 00:00:00. Try later target anchors.");
+    const value=(2n*numerator+input)/(2n*input);
+    if(value>BigInt(Number.MAX_SAFE_INTEGER))throw new Error("Retimed timestamp is too large.");
+    return Number(value);
+  };
+}
+
+export function convertSubtitles(source: string, output: SubtitleFormat, offset = 0, readingLimit = 20, options:SubtitleTimingOptions = {}) {
   if (source.length > MAX_CHARS) throw new Error("Use subtitles of up to 1 million characters.");
   if (!Number.isSafeInteger(offset)) throw new Error("Enter a whole number of milliseconds.");
   if (!Number.isSafeInteger(readingLimit) || readingLimit < 1 || readingLimit > 100) throw new Error("Choose a reading-speed limit from 1 to 100.");
+  if(options.anchors&&offset!==0)throw new Error("Choose either a fixed offset or two-point retiming.");
+  const retime=options.anchors?anchorMap(options.anchors):undefined;
   const lines = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
   if (lines[0]?.startsWith("WEBVTT") && !/^WEBVTT(?:[ \t][^\n]*)?$/.test(lines[0]))
     throw new Error("Invalid WebVTT header.");
@@ -73,14 +99,19 @@ export function convertSubtitles(source: string, output: SubtitleFormat, offset 
     if (!time || (input === "srt" && time[3])) throw new Error("Cue " + number + ": invalid timing line.");
     let start: number, end: number;
     try {
-      start = milliseconds(time[1], input) + offset;
-      end = milliseconds(time[2], input) + offset;
+      const originalStart=milliseconds(time[1],input),originalEnd=milliseconds(time[2],input);
+      if(originalEnd<=originalStart)throw new Error("end must follow start.");
+      start=retime?retime(originalStart):originalStart+offset;
+      end=retime?retime(originalEnd):originalEnd+offset;
+      // Cue overrides are expressed in the final (shifted or retimed) timeline.
+      const edited=options.cueTimes?.[number];
+      if(edited){start=edited.start;end=edited.end;}
     } catch (err) {
       throw new Error("Cue " + number + ": " + (err as Error).message);
     }
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) throw new Error("Cue " + number + ": shifted timestamp is too large.");
     if (start < 0) throw new Error("Cue " + number + ": offset places the start before 00:00:00.");
-    if (end <= start) throw new Error("Cue " + number + ": end must follow start.");
+    if (end <= start) throw new Error("Cue " + number + ": end must follow start after timing changes.");
     if (cues.length && start < cues[cues.length - 1].start)
       throw new Error("Cue " + number + ": start times must be in order.");
     if (!entries.some(line => line.trim())) throw new Error("Cue " + number + ": subtitle text is missing.");
@@ -94,6 +125,7 @@ export function convertSubtitles(source: string, output: SubtitleFormat, offset 
   if (!cues.length) throw new Error("No subtitle cues were found.");
   let maxEnd = 0;
   let overlaps = 0;
+  const qaCsvRows = ["Cue,Start,End,Duration (ms),Issues"];
   const quality = {fast:0,short:0,tooManyLines:0, total:0, countUnit:readingSegmenter ? "character clusters" : "Unicode code points (approximate)", rows:[] as {cue:number;at:string;issues:string[]}[]};
   const blocks = cues.map(({start,end,text,id,settings}, index) => {
     const issues:string[] = [];
@@ -107,7 +139,9 @@ export function convertSubtitles(source: string, output: SubtitleFormat, offset 
     if (speed > readingLimit) { quality.fast++; issues.push("Fast: "+speed.toFixed(1)+" per second"); }
     if (issues.length) {
       quality.total++;
+      const at=stamp(start,"vtt"),until=stamp(end,"vtt");
       if (quality.rows.length < MAX_QA_ROWS) quality.rows.push({cue:index+1,at:stamp(start,output),issues});
+      qaCsvRows.push([String(index+1),at,until,String(duration),'"'+issues.join("; ").replace(/"/g,'""')+'"'].join(","));
     }
     const label = output === "srt" ? String(index + 1) : id;
     return (label ? label + "\n" : "") + stamp(start, output) + " --> " + stamp(end, output) +
@@ -118,6 +152,8 @@ export function convertSubtitles(source: string, output: SubtitleFormat, offset 
     cueCount: cues.length,
     overlaps,
     quality,
+    qaCsv:"\uFEFF"+qaCsvRows.join("\r\n")+"\r\n",
+    cues:cues.map(({start,end,text})=>({start,end,text})),
     warnings: lostVtt ? ["WebVTT cue IDs, positioning, styles, regions or comments may be omitted from SRT. Subtitle text is kept as written."] : [],
   };
 }

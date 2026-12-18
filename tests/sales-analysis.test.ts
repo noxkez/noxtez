@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {compareSales,csvSalesTable,dateLabel,parseSalesAmount,parseSalesDate,salesEntries,suggestSalesMapping} from "../src/engine/sales-analysis";
+import {parseCsv} from "../src/engine/csv";
+import {compareSales,csvSalesTable,dateLabel,parseSalesAmount,parseSalesDate,salesEntries,salesReportCsv,suggestSalesMapping} from "../src/engine/sales-analysis";
 
 test("Shopify report compares equal periods and finds the largest measurable category decline",()=>{
   const table=csvSalesTable("Day,Product title,Net sales,Currency\n2026-04-01,Tea,120.00,USD\n2026-04-02,Coffee,80.00,USD\n2026-04-03,Tea,25.00,USD\n2026-04-04,Coffee,85.00,USD");
@@ -62,4 +63,26 @@ test("incomplete coverage or a zero baseline never produces a confident change p
   const gap=compareSales(rows,2);
   assert.equal(gap.comparable,false);
   assert.equal(gap.percentage,undefined);
+});
+
+test("pairs daily amounts exactly and differentiates zero from missing observations",()=>{
+  const table=csvSalesTable("Day,Product,Net sales\n2026-04-01,Tea,100.00\n2026-04-03,Tea,130.00\n2026-04-04,Tea,-12.34\n2026-04-05,Tea,0.00\n2026-04-06,=Forecast,102.15");
+  const source=salesEntries(table,suggestSalesMapping(table));
+  const report=compareSales(source,3);
+  assert.deepEqual(report.daily.map(({previous,current})=>[previous.amount,previous.count,current.amount,current.count]),
+    [[10000,1,-1234,1],[0,0,0,1],[13000,1,10215,1]]);
+  assert.equal(report.daily.reduce((sum,pair)=>sum+pair.previous.amount,0),report.previous.amount);
+  assert.equal(report.daily.reduce((sum,pair)=>sum+pair.current.amount,0),report.current.amount);
+  const csv=parseCsv(salesReportCsv(report,source,{metric:"Net sales",dateColumn:"Day",breakdown:"Product",findings:"Recorded data only"}));
+  assert.deepEqual(csv.data.find(row=>row[0]==="Daily"&&row[1]==="Day 2")?.slice(2,9),["2026-04-02","2026-04-05","","0.00","","0","1"]);
+  assert.equal(csv.data.find(row=>row[0]==="Daily"&&row[1]==="Day 1")?.[5],"-12.34");
+  assert.ok(csv.data.some(row=>row[0]==="Breakdown"&&row[1]==="'=Forecast"));
+});
+
+test("insufficient coverage is flagged in the CSV without presenting a period change",()=>{
+  const table=csvSalesTable("Date,Amount\n2026-05-02,4.00\n2026-05-04,3.00");
+  const source=salesEntries(table,suggestSalesMapping(table)), report=compareSales(source,2);
+  const [summary]=parseCsv(salesReportCsv(report,source,{metric:"Amount",dateColumn:"Date",findings:"Incomplete coverage"})).data;
+  assert.equal(summary[6],"");
+  assert.match(summary[10],/Coverage insufficient/);
 });
