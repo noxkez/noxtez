@@ -12,7 +12,8 @@ async function expectCoffeeArtwork(control:Locator){
 async function compactPanel(popup:Locator,viewport:{width:number;height:number}){
   await expect(popup).toBeVisible();
   await expect(popup.getByRole("heading",{name:"A note from the creator"})).toBeVisible();
-  await expect(popup.getByText(/Thanks for supporting Noxtez/)).toBeVisible();
+  await expect(popup.getByText("I love building whatever comes to my mind - from useful tools and websites to apps and experiments. Some ideas succeed, some don't, but I enjoy creating and sharing them with everyone.",{exact:true})).toBeVisible();
+  await expect(popup.getByText("If something I've built has helped you, made your day easier, or saved you some time, consider buying me a coffee. Your support helps me keep building more free projects and bringing new ideas to life",{exact:true})).toBeVisible();
   await expectCoffeeArtwork(popup.getByRole("link",coffee));
   await expect(popup.getByRole("link",coffee)).toHaveAttribute("href","https://buymeacoffee.com/noxkez");
   await expect(popup.getByRole("link")).toHaveCount(1);
@@ -23,7 +24,8 @@ async function compactPanel(popup:Locator,viewport:{width:number;height:number})
   const box=(await popup.boundingBox())!;
   expect(Math.abs(box.x+box.width/2-viewport.width/2)).toBeLessThan(2);
   expect(Math.abs(box.y+box.height/2-viewport.height/2)).toBeLessThan(2);
-  expect(box.height).toBeLessThan(250);
+  expect(box.width).toBeLessThanOrEqual(Math.min(390,viewport.width-28)+1);
+  expect(box.height).toBeLessThanOrEqual(Math.min(430,viewport.height-28)+1);
 }
 
 for(const [layout, viewport] of Object.entries(layouts)){

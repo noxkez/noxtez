@@ -38,7 +38,8 @@ test("shows a native panel after one minute, then no sooner than thirty minutes 
   expect(requests).toEqual([]);
   await advanceTo(page,first);
   await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByText(/Thanks for supporting Noxtez/)).toBeVisible();
+  await expect(panel(page).getByText("I love building whatever comes to my mind - from useful tools and websites to apps and experiments. Some ideas succeed, some don't, but I enjoy creating and sharing them with everyone.",{exact:true})).toBeVisible();
+  await expect(panel(page).getByText("If something I've built has helped you, made your day easier, or saved you some time, consider buying me a coffee. Your support helps me keep building more free projects and bringing new ideas to life",{exact:true})).toBeVisible();
   await expect(page.locator('iframe[title="Buy Me a Coffee"]')).toHaveCount(0);
   expect(requests).toEqual([]);
   await panel(page).getByRole("button",{name:"Maybe later"}).click();
