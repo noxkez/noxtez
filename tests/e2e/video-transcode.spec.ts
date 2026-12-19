@@ -94,7 +94,7 @@ test("resize fails closed if audio cannot be retained; mute removes audio intent
   await page.getByLabel("Open local file").setInputFiles(silent);
   await page.getByLabel("Resolution",{exact:true}).selectOption("216");
   await page.getByRole("button",{name:"Resize video",exact:true}).click();
-  await expect(page.getByRole("alert")).toContainText("One readable audio track could not be verified.");
+  await expect(page.getByRole("alert").filter({hasText:"One readable audio track could not be verified."})).toBeVisible();
   await expect(page.getByRole("button",{name:"Download WebM"})).toHaveCount(0);
   await page.getByLabel("Audio",{exact:true}).selectOption("mute");
   await page.getByRole("button",{name:"Resize video",exact:true}).click();

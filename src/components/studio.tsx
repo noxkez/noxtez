@@ -12,6 +12,7 @@ import {clearTextDraft,forgetWorkspaceFileDraft,readTextDraft,restoreWorkspaceFi
 import {forgetPersistentToolDraft,readPersistentToolDraft,savePersistentToolDraft} from "@/lib/persistent-tool-drafts";
 import {bindPersistentStudioEdits} from "./studio/edit-draft";
 import type {EditorProps} from "./studio/common";
+import {SourceFilePreviews} from "./source-file-previews";
 const editors={
  "video-clip":dynamic<EditorProps>(()=>import("./studio/video-clip")),
  "video-compress":dynamic<EditorProps>(()=>import("./studio/video-compress")),
@@ -43,6 +44,8 @@ const editors={
  organize:dynamic<EditorProps>(()=>import("./studio/organize")),
  media:dynamic<EditorProps>(()=>import("./studio/media"))
 };
+// These editors already show the selected source in their own workspace.
+const studioSourcePreview=new Set(["photo","pdf","media","video-clip","video-compress"]);
 export function Studio({tool}:{tool:Tool}){
   const [files,setFiles]=useState<File[]>([]);
   const [editDraftId,setEditDraftId]=useState<string>();
@@ -225,6 +228,7 @@ export function Studio({tool}:{tool:Tool}){
       clearTextDraft(editDraftId);
       setRetainEdits(false);
     }}/> Keep these edits in this tab</span><small>Photo adjustments, page order, and up to 40 PDF text marks, notes, checks or highlights. Export other PDF edits and signatures before refreshing.</small></label>}
+    {files.length>0&&!studioSourcePreview.has(tool.studio!)&&<SourceFilePreviews files={files}/>}
     {!!ready && <Editor key={revision} id={tool.id} files={files} editDraftId={deviceEditId??(retainEdits?editDraftId:undefined)}/>}
   </div>;
 }

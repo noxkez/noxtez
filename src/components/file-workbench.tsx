@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Download, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { fileSize, inspectFile, stageFiles, supportsInspectedFile, takeFiles } from "@/lib/files";
+import { fileSize, inspectFile, stageFiles, supportsInspectedFile, takeFiles, type FileInspection } from "@/lib/files";
 import { clearActiveTabFiles,readActiveTabFileDraft,saveActiveTabFiles } from "@/lib/active-tab-files";
 import { forgetWorkspaceFileDraft, restoreWorkspaceFileDraft } from "@/lib/workspace-drafts";
 import { forgetWorkbenchCopy, readWorkbenchCopy, safeWorkbenchSteps, saveWorkbenchCopy, updateWorkbenchCopySteps, watchWorkbenchCopy, type WorkbenchCopy } from "@/lib/workbench-copy";
 import styles from "./file-workbench.module.css";
+import { TrayFilePreview } from "./tray-file-preview";
 import { useCatalog } from "./catalog-context";
 
 type Kind = "csv" | "json" | "image" | "pdf";
@@ -69,6 +70,15 @@ function message(error:unknown, fallback:string) {
   return error instanceof Error&&error.message&&error.message.length<220?error.message:fallback;
 }
 
+const previewFormats=new Set(["PNG","JPEG","WebP","VIDEO","AUDIO","PDF","CSV","JSON"]);
+function OriginalFilePreview({file,inspection}:{file:File;inspection:FileInspection}){
+  const [open,setOpen]=useState(false);
+  return <details className={styles.sourcePreview} onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary>Original file preview</summary>
+    {open&&<div><TrayFilePreview file={file} inspected={inspection}/></div>}
+  </details>;
+}
+
 export function FileWorkbench() {
   const router=useRouter();
   const catalog=useCatalog();
@@ -84,6 +94,7 @@ export function FileWorkbench() {
   const [busy,setBusy]=useState(false);
   const [drag,setDrag]=useState(false);
   const [file,setFile]=useState<File|null>(null);
+  const [previewSource,setPreviewSource]=useState<{file:File;inspection:FileInspection}|null>(null);
   const [engine,setEngine]=useState<Engine|null>(null);
   const [report,setReport]=useState<Report|null>(null);
   const [steps,setSteps]=useState<Step[]>([]);
@@ -132,11 +143,12 @@ export function FileWorkbench() {
   async function inspect(selected:File, copy:WorkbenchCopy|null=null, legacyRevision="",tabPlan?:unknown){
     const current=++inspection.current;
     adopt(copy);setActiveLegacy(legacyRevision);setConfirmReplace(null);
-    setFile(selected);setReport(null);setEngine(null);setSteps([]);setRecipe([]);setResult(null);
+    setFile(selected);setPreviewSource(null);setReport(null);setEngine(null);setSteps([]);setRecipe([]);setResult(null);
     setIssue("");setStatus("");setStandalone(false);setAlternative(null);
     try{
       const info=await inspectFile(selected);
       if(!mounted.current||current!==inspection.current)return;
+      setPreviewSource(!info.issue&&info.format&&previewFormats.has(info.format)?{file:selected,inspection:info}:null);
       const format=info.format;
       const kind:Kind|null=format==="CSV"?"csv":format==="JSON"?"json":format==="PDF"?"pdf":format==="PNG"||format==="JPEG"||format==="WebP"?"image":null;
       if(!kind||info.issue){
@@ -225,7 +237,7 @@ export function FileWorkbench() {
     try{
       await active.current?.pending;await storeTab(null);
       adopt(null);setActiveLegacy("");setConfirmReplace(null);
-      setFile(null);setReport(null);setEngine(null);setSteps([]);setRecipe([]);setResult(null);setStandalone(false);setAlternative(null);setIssue("");setStatus("File closed.");
+      setFile(null);setPreviewSource(null);setReport(null);setEngine(null);setSteps([]);setRecipe([]);setResult(null);setStandalone(false);setAlternative(null);setIssue("");setStatus("File closed.");
     }finally{finish();}
   }
 
@@ -359,6 +371,7 @@ export function FileWorkbench() {
         </div>
         <p className={styles.row}><ShieldCheck size={16} aria-hidden="true"/> File contents are processed on this device.</p>
         {file&&<><h3>{file.name}</h3><p>{fileSize(file.size)}</p>
+          {previewSource?.file===file&&<OriginalFilePreview file={file} inspection={previewSource.inspection}/>}
           {report&&<>
             <ul className={styles.list}>{report.summary.map((item,i)=><li key={i}>{item}</li>)}</ul>
             {report.warnings.length>0&&<><h3>What to check</h3><ul className={styles.list}>{report.warnings.map((item,i)=><li key={i}>{item}</li>)}</ul></>}

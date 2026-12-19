@@ -2,6 +2,7 @@
 import { DropScene } from "./drop-scene";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, Trash2, UploadCloud, Workflow } from "lucide-react";
 import { useEffect,useMemo,useId,useRef, useState } from "react";
@@ -16,6 +17,7 @@ import { ToolCardView } from "./tool-card";
 import tray from "./drop-tray.module.css";
 import { TrayFilePreview, trayFileDetails } from "./tray-file-preview";
 
+const MultipleSourcePreviews=dynamic(()=>import("./source-file-previews").then(module=>module.SourceFilePreviews));
 const homeTabWorkspace="home:tray";
 const workbenchFormats = new Set(["CSV", "JSON", "PDF", "PNG", "JPEG", "WebP"]);
 type Dropped = HomeTrayFile & { inspected: FileInspection; transientText?:boolean };
@@ -257,6 +259,7 @@ export function UniversalDrop() {
             <button className={"icon-button "+tray.add} type="button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19} aria-hidden="true"/></button>
           </div>
           {items.length===1&&<div className={tray.previewPlate}><TrayFilePreview file={items[0].file} inspected={items[0].inspected}/></div>}
+          {items.length>1&&<MultipleSourcePreviews files={items.map(item=>item.file)}/>}
           <ul className={"file-list "+tray.files} aria-label="Files in the tray">
             {items.map(({file,inspected},index) => <li key={items[index].id}>
               <span><b>{file.name}</b><small>{trayFileDetails(file,inspected)}</small></span>

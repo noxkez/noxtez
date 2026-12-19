@@ -1,30 +1,6 @@
 import {expect,test,type Page} from "@playwright/test";
 import {readFile} from "node:fs/promises";
 import {unzipSync} from "fflate";
-import {withWebmDuration} from "../../src/engine/video-clip";
-
-async function registerFixture(page:Page){
-  const bytes=await page.evaluate(async()=>{
-    const canvas=document.createElement("canvas");canvas.width=128;canvas.height=72;
-    const ctx=canvas.getContext("2d")!;
-    const stream=canvas.captureStream(20);
-    const recorder=new MediaRecorder(stream,{mimeType:"video/webm;codecs=vp8"});
-    const parts:Blob[]=[];
-    recorder.ondataavailable=event=>parts.push(event.data);
-    const done=new Promise(resolve=>{recorder.onstop=resolve;});
-    const started=performance.now();
-    const paint=()=>{
-      ctx.fillStyle=performance.now()-started<800?"#ff0000":"#0000ff";
-      ctx.fillRect(0,0,128,72);
-    };
-    paint();recorder.start();
-    const clock=setInterval(paint,30);
-    await new Promise(resolve=>setTimeout(resolve,1600));
-    clearInterval(clock);recorder.stop();await done;stream.getTracks().forEach(track=>track.stop());
-    return Array.from(new Uint8Array(await new Blob(parts).arrayBuffer()));
-  });
-  return Buffer.from(await (await withWebmDuration(new Blob([new Uint8Array(bytes)],{type:"video/webm"}),1600)).arrayBuffer());
-}
 async function open(page:Page,id:string,buffer:Buffer){
   await page.goto("/tools/"+id);
   const pick=page.waitForEvent("filechooser");
@@ -39,8 +15,7 @@ async function download(page:Page,name:string){
 }
 
 test("video metadata, contact sheet and thumbnails export real local artifacts",async({page})=>{
-  await page.goto("/");
-  const buffer=await registerFixture(page);
+  const buffer=await readFile("tests/fixtures/video-inspection/color-bars.webm");
   await open(page,"video-metadata",buffer);
   const report=await download(page,"Download metadata JSON");
   expect(report.name).toBe("color-bars-metadata.json");

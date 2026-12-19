@@ -38,3 +38,45 @@
   max-height: 12rem;
 }
 .thumbnail { object-fit: contain; }
+
+.videoPreview {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 22rem;
+  min-width: 0;
+  min-height: 5.75rem;
+  overflow: hidden;
+  border: 1px solid var(--strong-line);
+  border-radius: 1rem;
+  background: var(--soft);
+}
+.video {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 5.75rem;
+  max-height: 12rem;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #101019;
+}
+.videoFallback {
+  min-height: 5.75rem;
+  padding: 0.65rem;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.35rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.79rem;
+  overflow-wrap: anywhere;
+}
+.videoFallback .icon { width: 1.75rem; height: 1.75rem; }
+
+.audioPreview { min-height: 0; }
+.audio { display: block; width: 100%; min-width: 0; }
+
+.documentPreview { display:grid; justify-items:center; gap:0.65rem; width:100%; min-width:0; }
+.documentPreview > section { min-width:0; }

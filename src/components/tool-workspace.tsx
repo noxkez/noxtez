@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Tool } from "@/lib/catalog";
 import { acceptFor, fileSize, takeFiles, validateFiles, MAX_BATCH_BYTES } from "@/lib/files";
 import {discardActiveTabFiles,readActiveTabFiles,saveActiveTabFiles} from "@/lib/active-tab-files";
+import {SourceFilePreviews} from "./source-file-previews";
 import {clearTextDraft,readTextDraft,restoreWorkspaceFiles,saveWorkspaceFiles} from "@/lib/workspace-drafts";
 import {rememberFiles} from "@/lib/local-files";
 import {allowsGenericDraft,allowsGenericDraftText,genericDraftOptions} from "@/lib/tool-draft-policy";
@@ -324,6 +325,7 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
           {tool.multiple && <><button type="button" className="icon-button" aria-label={"Move " + file.name + " up"} disabled={locked || index === 0} onClick={() => reorder(index,-1)}><ArrowUp size={16}/></button><button type="button" className="icon-button" aria-label={"Move " + file.name + " down"} disabled={locked || index === files.length-1} onClick={() => reorder(index,1)}><ArrowDown size={16}/></button></>}
           <button type="button" className="icon-button" aria-label={"Remove " + file.name} disabled={locked} onClick={() => { recoveryAction.current++; resetOutput(); queueFiles.current = files.filter((_,i) => i !== index); setFiles(queueFiles.current); if(!keepDraftRef.current&&allowsRecovery)void saveActiveTabFiles(activeKey,queueFiles.current.some(file=>file.name.startsWith("clipboard."))?[]:queueFiles.current); }}><X size={16}/></button></div>
         </li>)}</ol>}
+        <SourceFilePreviews files={files}/>
         {tool.fields && <div className="field-grid">{tool.fields.map(field => <label className={field.type==="json" ? "field full-row" : "field"} key={field.key}><span>{field.label}</span>
           {field.choices ? <select disabled={locked} value={values[field.key]} onChange={event => { recoveryAction.current++; setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}>{field.choices.map(choice => <option key={choice}>{choice}</option>)}</select> : field.type==="json" ? <textarea rows={3} maxLength={3000} value={values[field.key]} disabled={locked} onChange={event => { recoveryAction.current++; setValues({...values,[field.key]:event.target.value}); resetOutput(); }}/> : <input maxLength={3000} step="any" type={field.type} value={values[field.key]} disabled={locked} onChange={event => { recoveryAction.current++; setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}/>}
         </label>)}</div>}

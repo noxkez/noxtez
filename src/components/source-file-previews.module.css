@@ -1,0 +1,8 @@
+.details{min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.details summary{cursor:pointer;font-weight:650;overflow-wrap:anywhere}
+.content,.body{display:grid;gap:8px;min-width:0}
+.content{margin-top:10px}
+.content select{width:100%;min-width:0}
+.meta{margin:0;font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}
+.surface{min-width:0;max-width:100%;overflow:hidden}
+.excerpt{margin:0;max-height:13rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border-radius:8px;padding:10px;font-size:.85rem}
