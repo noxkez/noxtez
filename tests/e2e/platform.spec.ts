@@ -197,9 +197,12 @@ test("owner credential gate, catalog changes, sponsor campaign and aggregates",a
   const sponsorship=page.getByRole("region",{name:"Sponsorship · Slot 01"});
   await expect(sponsorship).toBeVisible();
   await expect(sponsorship.getByRole("link",{name:"Community"})).toBeVisible();
-  await expect(sponsorship.getByRole("link",{name:"GitHub"})).toHaveAttribute("href","https://github.com/noxkez/noxtez");
-  await expect(sponsorship.getByRole("link",{name:"LinkedIn"})).toHaveAttribute("href","https://www.linkedin.com/company/example");
-  await expect(sponsorship.getByRole("link",{name:"sponsors@example.test"})).toHaveAttribute("href",/^mailto:sponsors@example[.]test[?]subject=.*slot%2001$/);
+  await expect(sponsorship.getByRole("link",{name:"GitHub"})).toHaveCount(0);
+  const contactCards=sponsorship.getByRole("list",{name:"Public contact links"}).getByRole("link");
+  await expect(contactCards.nth(0)).toHaveAttribute("data-contact-provider","email");
+  await expect(contactCards).toHaveCount(1);
+  await expect(sponsorship.getByRole("link",{name:"LinkedIn",exact:true})).toHaveCount(0);
+  await expect(contactCards.first()).toHaveAttribute("href",/^mailto:vishruthrayal@gmail[.]com[?]subject=.*slot%2001$/);
   await expect(page.getByRole("button",{name:"Send inquiry"})).toHaveCount(0);
   await page.goto("/owner");
   await page.getByLabel("Owner email").fill("owner@example.test");

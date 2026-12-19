@@ -1,13 +1,15 @@
 import { publicBoard } from "@/server/sponsors";
-import { createPublicContactLinks, sponsorshipSlot } from "@/lib/contact-links";
+import { sponsorshipSlot } from "@/lib/contact-links";
+import { contactEmailHref } from "@/lib/contact-destinations";
+import { publicContactSettings } from "@/server/contact-settings";
 import styles from "./contact.module.css";
 import { publicCatalog } from "@/server/settings";
-import { ShieldCheck, UsersRound, Sparkles, Mail, PanelsTopLeft, Github, Linkedin, Instagram, Youtube, Facebook, AtSign, ArrowUpRight } from "lucide-react";
+import { ShieldCheck, UsersRound, Sparkles, Mail, PanelsTopLeft, Link2, Linkedin, Instagram, Youtube, Facebook, AtSign, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { ChevronRight } from "lucide-react";
-import { brand,contactEmail } from "@/lib/brand";
+import { brand } from "@/lib/brand";
 import { databaseConfigured,getDb } from "@/server/db";
 
 const pages = {
@@ -50,27 +52,30 @@ export default async function InfoPage({params,searchParams}:Props) {
       if (info !== "contact") throw error;
     }
   }
-  const board=info==="contact"?await publicBoard().catch(()=>null):null;
-  const slot=info==="contact"?sponsorshipSlot((await searchParams).slot,board?.capacity??undefined):null;
-  const destinations=info==="contact"?createPublicContactLinks({
-    email:contactEmail, github:process.env.CONTACT_GITHUB_URL?.trim() || "https://github.com/noxkez/noxtez", linkedin:process.env.CONTACT_LINKEDIN_URL,
-    instagram:process.env.CONTACT_INSTAGRAM_URL, youtube:process.env.CONTACT_YOUTUBE_URL,
-    facebook:process.env.CONTACT_FACEBOOK_URL, x:process.env.CONTACT_X_URL,
-  },slot):[];
-  const icons={email:Mail,github:Github,linkedin:Linkedin,instagram:Instagram,youtube:Youtube,facebook:Facebook,x:AtSign};
+  const [board,contact]=info==="contact"?await Promise.all([publicBoard().catch(()=>null),publicContactSettings()]):[null,null];
+  const slot=contact?sponsorshipSlot((await searchParams).slot,board?.capacity??undefined):null;
+  const emailHref=contact?contactEmailHref(contact.email,slot):"";
+  const icons={linkedin:Linkedin,instagram:Instagram,youtube:Youtube,facebook:Facebook,x:AtSign,other:Link2};
   const count=info==="about"?(await publicCatalog()).length:0;
   return <><nav className="breadcrumbs" aria-label="Breadcrumb"><Link href="/">Workspace</Link><ChevronRight size={14}/><b>{page.title}</b></nav>
     <header className="story-heading panel"><div><span className="story-kicker">{info==="about"?count+" browser tools":brand}</span><h1>{info==="about"?"About "+brand:page.title}</h1><p>{page.summary}</p>
       {info==="about"&&<Link href="/tools" className="button button-primary"><PanelsTopLeft size={17}/>Explore tools</Link>}</div><div className="story-art" aria-hidden="true"/></header>
-    {info==="contact"&&<section id="sponsorship" className={"panel "+styles.contact} aria-labelledby="sponsorship-title">
+    {contact&&<section id="sponsorship" className={"panel "+styles.contact} aria-labelledby="sponsorship-title">
       <span className={styles.kicker}>Advertising</span>
       <h2 id="sponsorship-title">{slot ? "Sponsorship · Slot "+String(slot).padStart(2,"0") : "Sponsorship"}</h2>
       <p>{slot ? "Please mention this slot when you get in touch. " : ""}Include your brand, website, and preferred campaign dates. We’ll confirm availability before booking.</p>
-      {destinations.length>0 ? <div className={styles.links} aria-label="Public contact links">
-        {destinations.map(({id,label,href})=>{const Icon=icons[id];return <a key={id} href={href} className={styles.link} rel={id==="email"?undefined:"noopener noreferrer"}>
-          <Icon aria-hidden="true" size={19}/><span>{label}</span><ArrowUpRight aria-hidden="true" size={16}/>
-        </a>;})}
-      </div> : <p className={styles.notice}>No public business contact links have been added yet.</p>}
+      <ul className={styles.links} aria-label="Public contact links">
+        <li><a href={emailHref} className={styles.link} data-contact-provider="email">
+          <span className={styles.badge}><Mail aria-hidden="true" size={25}/></span>
+          <span className={styles.linkCopy}><strong>Email</strong><small>{contact.email}</small></span>
+          <ArrowUpRight aria-hidden="true" size={18}/>
+        </a></li>
+        {contact.links.map(({url,label,provider})=>{const Icon=icons[provider];return <li key={url}><a href={url} className={styles.link} data-contact-provider={provider} rel="noopener noreferrer">
+          <span className={styles.badge}><Icon aria-hidden="true" size={25}/></span>
+          <span className={styles.linkCopy}><strong>{label}</strong></span>
+          <ArrowUpRight aria-hidden="true" size={18}/>
+        </a></li>;})}
+      </ul>
       <Link href="/community" className="button button-outline"><UsersRound aria-hidden="true" size={17}/> Community</Link>
     </section>}
     <div className="story-grid">{page.sections.map(([heading,body],index)=>{const Icon=[ShieldCheck,UsersRound,Sparkles][index]; return <section key={heading} className="panel"><span className="tool-icon tone-blue"><Icon size={21}/></span><h2>{heading}</h2><p>{body}</p></section>;})}</div>

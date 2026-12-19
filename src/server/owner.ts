@@ -7,9 +7,10 @@ import type { Database } from "./db";
 import { bigint,bool,HttpError,slug,string,uuid } from "./http";
 import { homeCapacity,ensureFree,slotNumber,placements,secureDestination } from "./sponsors";
 import { configuredProviders,readTezSettings } from "./settings";
+import { parsePublicContactUpdate,PUBLIC_CONTACT_KEY,readContactSettings } from "./contact-settings";
 
 export async function ownerState(db:Database) {
-  const [roomList,sponsors,reports,tools,categories,content,audit,usage,metrics,tez,inquiries,homeSlots] = await Promise.all([
+  const [roomList,sponsors,reports,tools,categories,content,audit,usage,metrics,tez,inquiries,homeSlots,contact] = await Promise.all([
     rooms(db,true),
     db.query("SELECT s.id,s.slot,s.placement,s.name,s.description,s.logo,s.destination,s.starts_at::text,s.ends_at::text,s.active,coalesce(sum(m.impressions),0)::text AS impressions,coalesce(sum(m.clicks),0)::text AS clicks FROM noxtez.sponsors s LEFT JOIN noxtez.sponsor_metrics m ON m.sponsor_id=s.id GROUP BY s.id ORDER BY s.starts_at DESC LIMIT 100"),
     db.query("SELECT r.id::text,r.message_id::text,r.reason,r.created_at::text,m.body,m.room_slug,m.author_id,m.hidden,p.username FROM noxtez.reports r JOIN noxtez.messages m ON m.id=r.message_id JOIN noxtez.profiles p ON p.id=m.author_id WHERE r.reviewed_at IS NULL ORDER BY r.id DESC LIMIT 100"),
@@ -20,10 +21,10 @@ export async function ownerState(db:Database) {
     db.query("SELECT day::text,reserved,succeeded,failed,cancelled,input_tokens::text,output_tokens::text,estimated_microusd::text FROM noxtez.tez_usage ORDER BY day DESC LIMIT 30"),
     db.query("SELECT (SELECT count(*) FROM noxtez.profiles)::text AS profiles,(SELECT count(*) FROM noxtez.messages WHERE NOT hidden)::text AS messages,(SELECT count(*) FROM noxtez.rooms WHERE active)::text AS rooms"),
     readTezSettings(),
-    db.query("SELECT id,email,message,placement,slot,requested_from::text,requested_until::text,created_at::text FROM noxtez.inquiries ORDER BY created_at DESC LIMIT 100"),homeCapacity(db)
+    db.query("SELECT id,email,message,placement,slot,requested_from::text,requested_until::text,created_at::text FROM noxtez.inquiries ORDER BY created_at DESC LIMIT 100"),homeCapacity(db),readContactSettings(db)
   ]);
   return { rooms:roomList,sponsors,reports,tools,categories,content,audit,usage,metrics:metrics[0],tez,
-    inquiries,homeSlots,providers:Array.from(configuredProviders(),([id,entry]) => ({ id,models:entry.models })) };
+    inquiries,homeSlots,contact,providers:Array.from(configuredProviders(),([id,entry]) => ({ id,models:entry.models })) };
 }
 function date(value:unknown,label:string) {
   const input = string(value,label,10,32);
@@ -123,6 +124,10 @@ export async function ownerAction(db:Database,data:Record<string,unknown>) {
       const [profile] = await tx.query("UPDATE noxtez.profiles SET suspended=$2 WHERE id=$1 RETURNING id",[subject,bool(data.suspended,"Suspended")]);
       if (!profile) throw new HttpError(404,"Profile not found.");
       await bumpAll(tx);
+    } else if (action === "public-contact") {
+      subject = PUBLIC_CONTACT_KEY;
+      const contact = parsePublicContactUpdate(data);
+      await tx.query("INSERT INTO noxtez.settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[subject,JSON.stringify(contact)]);
     } else if (action === "content") {
       subject = string(data.page,"Page",1,30);
       if (!["about","privacy","contact","terms"].includes(subject)) throw new HttpError(400,"Unknown public page.");

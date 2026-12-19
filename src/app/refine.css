@@ -541,16 +541,18 @@ body .tool-home-stage .sponsor-board .ad-tile :is(img,.ad-logo) { width:40px; he
 body .tool-home-stage .tool-home-main { display:grid; min-width:0; gap:18px; }
 body .tool-home-stage .sponsor-board { grid-row:auto; align-self:start; }
 body .tool-home-stage > .home-file-region { display:grid; min-width:0; gap:8px; }
-.home-drop-support { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; padding:8px 3px; }
+.home-drop-support { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; padding:3px 2px; }
 .home-drop-support .home-drop-privacy {
-  display:flex; align-items:center; gap:11px; width:100%; min-width:0; padding:11px 13px;
-  color:var(--ink); font-size:clamp(15px,2.6vw,18px); line-height:1.38;
+  display:flex; align-items:center; gap:7px; width:100%; min-width:0; padding:5px 8px;
+  color:var(--ink); font-size:clamp(13px,1.5vw,14px); line-height:1.35;
   background:linear-gradient(112deg,color-mix(in srgb,var(--mint) 19%,var(--surface)),color-mix(in srgb,var(--accent) 16%,var(--surface)));
-  border:1px solid color-mix(in srgb,var(--mint) 52%,var(--line)); border-radius:14px;
+  border:1px solid color-mix(in srgb,var(--mint) 52%,var(--line)); border-radius:9px;
 }
 .home-drop-privacy-icon {
-  display:grid; place-items:center; flex:none; width:38px; height:38px; border-radius:11px;
+  display:grid; place-items:center; flex:none; width:24px; height:24px; border-radius:6px;
   color:var(--ink); background:color-mix(in srgb,var(--mint) 25%,var(--surface));
+}
+.home-drop-privacy-icon svg { width:16px; height:16px;
 }
 .home-drop-privacy strong { overflow-wrap:anywhere; }
 .home-drop-support-actions { display:flex; flex-wrap:wrap; gap:6px; }

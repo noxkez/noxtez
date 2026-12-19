@@ -1,7 +1,7 @@
 import {expect,test} from "@playwright/test";
 
 for(const width of [320,390]){
-  test(`the ${width}px Home tray keeps privacy prominent and static 3D visible before and after file selection`,async({page})=>{
+  test(`the ${width}px Home tray keeps privacy compact and readable and static 3D visible before and after file selection`,async({page})=>{
     await page.setViewportSize({width,height:844});
     await page.emulateMedia({reducedMotion:"reduce"});
     const transfers:string[]=[];
@@ -11,7 +11,11 @@ for(const width of [320,390]){
     await page.goto("/");
     const banner=page.getByText("File drop reads files on your device. It does not upload them.",{exact:true});
     await expect(banner).toBeVisible();
-    expect(await banner.evaluate(node=>Number.parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(15);
+    const size=await banner.evaluate(node=>Number.parseFloat(getComputedStyle(node).fontSize));
+    expect(size).toBeGreaterThanOrEqual(13);
+    expect(size).toBeLessThanOrEqual(14);
+    const strip=(await banner.locator("..").boundingBox())!;
+    expect(strip.height).toBeLessThanOrEqual(50);
     const before=page.locator(".drop-decoration-mobile");
     await expect(before).toBeVisible();
     await expect(before).toHaveAttribute("aria-hidden","true");

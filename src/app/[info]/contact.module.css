@@ -2,9 +2,14 @@
 .kicker{color:var(--accent-strong);font-size:13px;font-weight:700;}
 .contact h2{font-size:clamp(22px,4vw,32px);margin:4px 0 8px;}
 .contact p{max-width:64ch;color:var(--muted);line-height:1.5;}
-.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px;margin:16px 0;}
-.link{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:10px 12px;min-height:48px;border-radius:10px;font-weight:650;}
-.link span{flex:1;min-width:0;overflow-wrap:anywhere;}
-.link svg{flex:none;color:var(--accent-strong);}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px;margin:18px 0;padding:0;list-style:none;}
+.link{display:flex;align-items:center;gap:12px;height:100%;min-height:82px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:12px;min-width:0;border-radius:14px;}
 .link:hover{border-color:var(--accent-strong);}
-.notice{margin:14px 0;}
+.linkCopy{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere;}
+.linkCopy strong{font-weight:750;font-size:16px;line-height:1.2;}
+.linkCopy small{color:var(--muted);font-size:13px;}
+.badge{display:grid;place-items:center;flex:0 0 44px;height:44px;background:var(--accent-soft);color:var(--accent-strong);border-radius:11px;}
+.link[data-contact-provider="email"] .badge{background:var(--mint-bg);color:var(--mint);}
+.link[data-contact-provider="linkedin"] .badge,.link[data-contact-provider="facebook"] .badge{background:var(--blue-bg);color:var(--blue);}
+.link[data-contact-provider="instagram"] .badge,.link[data-contact-provider="youtube"] .badge{background:var(--rose-bg);color:var(--rose);}
+.link > svg{flex:none;color:var(--muted);}

@@ -5,6 +5,7 @@ import type { Room } from "@/server/community";
 import type { Sponsor,Placement } from "@/server/sponsors";
 import type { TezSettings } from "@/server/settings";
 import { isHomeSlotCount,saveOwnerChange } from "@/lib/owner-save";
+import { MAX_PUBLIC_CONTACT_LINKS,MAX_PUBLIC_CONTACT_URL_LENGTH,type PublicContactSettings } from "@/lib/contact-destinations";
 import { prepareSponsorLogo,SPONSOR_LOGO_ACCEPT } from "@/lib/sponsor-logo";
 import { DEFAULT_SPONSOR_DAYS,SPONSOR_DAY_MS,localSponsorTime,toSponsorUtc,validSponsorDuration,type SponsorPublicationMode } from "@/lib/sponsor-publication";
 
@@ -17,6 +18,7 @@ type State = {
   tools:{slug:string;enabled:boolean;featured:boolean|null}[];
   categories:{slug:string;enabled:boolean}[];
   content:{key:string;value:string}[];
+  contact:PublicContactSettings;
   audit:{id:string;action:string;subject:string;created_at:string}[];
   metrics:{profiles:string;messages:string;rooms:string};
   usage:{day:string;reserved:number;succeeded:number;failed:number;cancelled:number;input_tokens:string;output_tokens:string;estimated_microusd:string}[];
@@ -35,6 +37,32 @@ function check(name:string,label:string,value:boolean) {
 }
 function Editor({ title,children,onSave,saveDisabled=false,saveLabel="Save" }: { title:string;children:ReactNode;onSave:(data:FormData)=>void;saveDisabled?:boolean;saveLabel?:string }) {
   return <details className="panel owner-editor"><summary>{title}</summary><form className="stack-form" onSubmit={event => { event.preventDefault();if(!saveDisabled)onSave(new FormData(event.currentTarget)); }}>{children}<button className="button button-primary" type="submit" disabled={saveDisabled}>{saveLabel}</button></form></details>;
+}
+function ContactEditor({settings,submit}:{settings:PublicContactSettings;submit:Submit}){
+  const initial=settings.links.map((link,id)=>({id,value:link.url}));
+  const [links,setLinks]=useState(initial);
+  const nextId=useRef(initial.length);
+  return <form className="panel stack-form owner-editor" aria-labelledby="public-contact-editor-title" onSubmit={event=>{
+    event.preventDefault();
+    const data=new FormData(event.currentTarget);
+    void submit({action:"public-contact",email:data.get("publicEmail"),urls:links.map(link=>link.value)});
+  }}>
+    <h2 id="public-contact-editor-title">Public contact details</h2>
+    <p>These details appear on the public Contact page. This does not change your owner sign-in email.</p>
+    <label className="field"><span>Public contact email</span><input name="publicEmail" type="email" defaultValue={settings.email} maxLength={254} required/></label>
+    <p>Use up to {MAX_PUBLIC_CONTACT_LINKS} public HTTPS links. LinkedIn is listed first when added. Do not paste links with private access tokens. GitHub links aren’t displayed on Contact.</p>
+    {links.map((link,index)=><div className="field-grid" key={link.id}>
+      <label className="field"><span>Contact link {index+1}</span><input type="url" value={link.value} maxLength={MAX_PUBLIC_CONTACT_URL_LENGTH} required
+        onChange={event=>{const value=event.currentTarget.value;setLinks(rows=>rows.map(row=>row.id===link.id?{...row,value}:row));}}/></label>
+      <div className="processor-actions"><button type="button" className="button button-outline" aria-label={"Remove contact link "+(index+1)}
+        onClick={()=>setLinks(rows=>rows.filter(row=>row.id!==link.id))}>Remove link</button></div>
+    </div>)}
+    <div className="processor-actions">
+      <button type="button" className="button button-outline" disabled={links.length>=MAX_PUBLIC_CONTACT_LINKS}
+        onClick={()=>{const id=nextId.current++;setLinks(rows=>rows.length<MAX_PUBLIC_CONTACT_LINKS?[...rows,{id,value:""}]:rows);}}>Add contact link</button>
+      <button type="submit" className="button button-primary">Save contact details</button>
+    </div>
+  </form>;
 }
 function SponsorEditor({ campaign,submit,capacity,request,busy=false }: { capacity:number; busy?:boolean; request?:State["inquiries"][number]; campaign?:State["sponsors"][number];submit:Submit }) {
   const [place,setPlace]=useState(campaign?.placement??request?.placement??"home");
@@ -221,6 +249,7 @@ export function Owner({ signedIn,enrollmentEnabled,passwordOnly }: { signedIn:bo
 <button className="button button-outline" type="submit" disabled={busy}>Update slots</button><small>{state.homeSlots} {state.homeSlots === 1 ? "slot" : "slots"} on the homepage. Add one slot or enter a new total. Zero hides the board.</small></form>
 <h2>Sponsorship inbox</h2>{!state.inquiries.length && <p className="muted">No new inquiries.</p>}{state.inquiries.map(item=><article className="panel info-panel" key={item.id}><div><b>{item.email} · {item.placement} {item.slot && " · Slot "+item.slot}</b>{item.requested_from && <p>{item.requested_from} to {item.requested_until} UTC</p>}<p>{item.message}</p><small>{new Date(item.created_at).toLocaleDateString()}</small></div><button className="button button-outline" onClick={()=>{setBooking(item);requestAnimationFrame(()=>{const el=document.querySelector<HTMLDetailsElement>(".book-editor details");if(el){el.open=true;el.scrollIntoView({block:"center"});}});}}>Prepare booking</button><button className="button destructive" disabled={busy} onClick={()=>{if(window.confirm("Permanently remove this inquiry?"))void submit({action:"delete-inquiry",id:item.id});}}>Delete inquiry</button></article>)}<div className="book-editor"><SponsorEditor capacity={state.homeSlots} key={(booking?.id??"new")+":"+sponsorDraftVersion} submit={async data=>{const ok=await submit(data);if(ok){setBooking(undefined);setSponsorDraftVersion(version=>version+1);}return ok;}} request={booking}/></div>{state.sponsors.map(campaign => <SponsorEditor capacity={state.homeSlots} key={campaign.id} campaign={campaign} submit={submit} busy={busy||needsReload}/>)}</>}
       {section === "Tez" && <TezEditor state={state} submit={submit}/>}
+      {section === "Public pages" && <ContactEditor key={JSON.stringify(state.contact)} settings={state.contact} submit={submit}/>}
       {section === "Public pages" && ["about","privacy","terms","contact"].map(page => <Editor key={page} title={page[0].toUpperCase()+page.slice(1)} onSave={data => void submit({ action:"content",page,text:data.get("text") })}><label className="field"><span>Additional public text</span><textarea name="text" maxLength={2500} rows={6} defaultValue={state.content.find(item => item.key==="page:"+page)?.value ?? ""}/></label></Editor>)}
       {section === "Audit" && <div className="panel info-panel result-table"><h2>Owner audit log</h2><table><thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Subject</th></tr></thead><tbody>{state.audit.map(row => <tr key={row.id}><td>{new Date(row.created_at).toLocaleString()}</td><td>{row.action}</td><td>{row.subject}</td></tr>)}</tbody></table></div>}
     </fieldset>}
