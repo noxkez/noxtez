@@ -16,6 +16,11 @@ test("Noxtez artwork follows light, dark, and system themes",async({page,request
   await page.getByRole("button",{name:"Collapse sidebar"}).click();
   await expect(mark).toBeVisible();
   await expect(word).not.toBeVisible();
+  const headerWord=page.getByRole("banner").getByRole("link",{name:"Noxtez home"}).locator(".noxtez-brand-wordmark");
+  await expect(headerWord).toBeVisible();
+  await expect(headerWord).toHaveCSS("background-image",/\/noxtez-wordmark\.svg/);
+  await page.emulateMedia({colorScheme:"light"});
+  await expect(headerWord).toHaveCSS("background-image",/\/noxtez-wordmark-light\.svg/);
   const collapsedCoffee=page.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Buy me a coffee",exact:true});
   await expect(collapsedCoffee.getByText("Buy me a coffee",{exact:true})).toBeVisible();
   await expect(collapsedCoffee.locator("img")).toBeVisible();
@@ -40,3 +45,25 @@ for(const width of [320,390]){
     await expect(drawer.locator(".noxtez-brand-wordmark")).toBeVisible();
   });
 }
+
+test("a narrow desktop keeps one reachable full wordmark without clipping its header controls",async({page})=>{
+  await page.setViewportSize({width:701,height:840});
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
+  const header=page.getByRole("banner");
+  const side=page.getByRole("complementary",{name:"Sidebar"});
+  const headerWord=header.locator(".noxtez-brand-wordmark");
+  const sideWord=side.locator(".noxtez-brand-wordmark");
+  await expect(sideWord).toBeVisible();
+  await expect(headerWord).not.toBeVisible();
+  await page.getByRole("button",{name:"Collapse sidebar"}).click();
+  await expect(sideWord).not.toBeVisible();
+  await expect(headerWord).toBeVisible();
+  expect(await header.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(header.getByRole("button",{name:/search .* tools/i})).toBeInViewport();
+  await expect(header.getByRole("button",{name:"Toggle dark mode"})).toBeInViewport();
+  await expect(header.getByRole("button",{name:"Buy me a coffee"})).toBeInViewport();
+  await page.getByRole("button",{name:"Expand sidebar"}).click();
+  await expect(sideWord).toBeVisible();
+  await expect(headerWord).not.toBeVisible();
+});

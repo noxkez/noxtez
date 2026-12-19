@@ -698,6 +698,11 @@ body .support-dialog > div { padding:16px; gap:11px; }
 .noxtez-brand-mark { width:32px; height:32px; background-image:var(--noxtez-mark-art); }
 .noxtez-brand-wordmark { width:94px; height:30px; background-image:var(--noxtez-wordmark-art); }
 .is-collapsed .sidebar .noxtez-brand-wordmark { display:none; }
+/* The desktop rail stays icon-only when collapsed; move the name to its header. */
+@media (min-width:701px) {
+  .is-collapsed .topbar .mobile-brand { display:inline-flex; flex:none; }
+  .is-collapsed .topbar .mobile-brand .noxtez-brand-mark { display:none; }
+}
 .site-footer .noxtez-brand-mark { width:25px; height:25px; }
 .site-footer .noxtez-brand-wordmark { width:76px; height:24px; }
 @media (max-width:760px) {
