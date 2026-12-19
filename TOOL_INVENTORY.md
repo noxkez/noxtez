@@ -7,7 +7,7 @@ This file lists each registered tool once. The public directory filters entries 
 | PDF & Documents | 28 |
 | Images & Design | 20 |
 | Design & Colors | 6 |
-| Audio & Video | 10 |
+| Audio & Video | 17 |
 | Developer & Code | 49 |
 | Data & Spreadsheets | 66 |
 | Text & Writing | 30 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1020** |
+| **Total** | **1027** |
 
 ## PDF & Documents
 
@@ -98,14 +98,21 @@ This file lists each registered tool once. The public directory filters entries 
 | --- | --- |
 | Audio Fade Editor | `/tools/audio-fade` |
 | Change Audio Speed | `/tools/audio-speed` |
+| Extract Audio from Video | `/tools/video-extract-audio` |
+| Mute Video | `/tools/video-mute` |
 | Normalize Audio | `/tools/audio-normalize` |
 | Regional Voice Preview | `/tools/regional-voice` |
+| Resize Video | `/tools/video-resize` |
 | Reverse Audio | `/tools/audio-reverse` |
 | Stereo to Mono | `/tools/audio-mono` |
 | Subtitle Studio | `/tools/subtitle-studio` |
 | Trim Audio | `/tools/audio-trim` |
 | Video Clipper | `/tools/video-clip` |
+| Video Compressor | `/tools/video-compress` |
+| Video Contact Sheet | `/tools/video-contact-sheet` |
 | Video Frame Capture | `/tools/video-frame` |
+| Video Metadata Viewer | `/tools/video-metadata` |
+| Video Thumbnail Extractor | `/tools/video-thumbnails` |
 
 ## Developer & Code
 

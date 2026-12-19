@@ -20,7 +20,7 @@ const homeTabWorkspace="home:tray";
 const workbenchFormats = new Set(["CSV", "JSON", "PDF", "PNG", "JPEG", "WebP"]);
 type Dropped = HomeTrayFile & { inspected: FileInspection; transientText?:boolean };
 const requireTwo = new Set(["pdf-merge","csv-append"]);
-const priority = ["csv-studio","csv-delimiters","csv-append","xlsx-to-csv","docx-text-extractor","html-format","pdf-editor","pdf-reader","pdf-merge","photo-editor","image-convert","audio-trim","video-clip","video-frame","zip-extract"];
+const priority = ["csv-studio","csv-delimiters","csv-append","xlsx-to-csv","docx-text-extractor","html-format","pdf-editor","pdf-reader","pdf-merge","photo-editor","image-convert","audio-trim","video-compress","video-clip","video-resize","video-extract-audio","video-mute","video-frame","video-contact-sheet","video-thumbnails","video-metadata","zip-extract"];
 const score=(tool:Tool)=>{const rank=priority.indexOf(tool.id);return rank<0?priority.length:rank;};
 function individualTools(tools:Tool[],item:Dropped){
   return tools.filter(tool=>!requireTwo.has(tool.id)&&supportsInspectedFile(tool,item.file,item.inspected)).sort((a,b)=>score(a)-score(b));

@@ -14,6 +14,9 @@ import {bindPersistentStudioEdits} from "./studio/edit-draft";
 import type {EditorProps} from "./studio/common";
 const editors={
  "video-clip":dynamic<EditorProps>(()=>import("./studio/video-clip")),
+ "video-compress":dynamic<EditorProps>(()=>import("./studio/video-compress")),
+ "video-inspection":dynamic<EditorProps>(()=>import("./studio/video-inspection")),
+ "video-extract-audio":dynamic<EditorProps>(()=>import("./studio/video-audio")),
  "lead-follow-up":dynamic<EditorProps>(()=>import("./studio/lead-follow-up")),
  "ai-usage-log":dynamic<EditorProps>(()=>import("./studio/ai-usage-log")),
  "recall":dynamic<EditorProps>(()=>import("./studio/recall")),
