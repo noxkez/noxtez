@@ -40,13 +40,27 @@ export async function homeCapacity(db:Database,lock=false) {
   return Number(row?.value??5);
 }
 export type PublicSponsorBoard = {capacity:number|null;ads:Sponsor[]};
-const readPublicBoard=publicDatabaseRead<PublicSponsorBoard>("public_sponsor_board_unavailable",async()=>{
-  const db=await getDb();
-  const capacity=await homeCapacity(db);
-  if(capacity===0)return {capacity,ads:[]};
-  const ads=await db.query<Sponsor>("SELECT DISTINCT ON (slot) id,slot,name,description,logo,placement FROM noxtez.sponsors WHERE active AND placement='home' AND slot <= $1 AND starts_at<=now() AND ends_at>now() ORDER BY slot,starts_at DESC,id",[capacity]);
-  return {capacity,ads};
-},()=>({capacity:null,ads:[]}));
+export async function readPublicHomeBoard(db:Database):Promise<PublicSponsorBoard>{
+  // One statement keeps the board consistent and opens only one Worker DB
+  // connection. The left join still returns capacity when no slot is booked.
+  const rows=await db.query<{capacity:number;ad:Sponsor|null}>(`
+    WITH board AS (
+      SELECT COALESCE((SELECT value #>> '{}' FROM noxtez.settings WHERE key='home-slots'),'5')::numeric AS capacity
+    )
+    SELECT board.capacity,to_jsonb(ad) AS ad
+    FROM board
+    LEFT JOIN LATERAL (
+      SELECT DISTINCT ON (slot) id,slot,name,description,logo,placement
+      FROM noxtez.sponsors
+      WHERE active AND placement='home' AND slot<=board.capacity AND starts_at<=now() AND ends_at>now()
+      ORDER BY slot,starts_at DESC,id
+    ) ad ON true
+    ORDER BY ad.slot
+  `);
+  return {capacity:Number(rows[0].capacity),ads:rows.flatMap(row=>row.ad?[row.ad]:[])};
+}
+const readPublicBoard=publicDatabaseRead<PublicSponsorBoard>("public_sponsor_board_unavailable",
+  async()=>readPublicHomeBoard(await getDb()),()=>({capacity:null,ads:[]}));
 export async function publicBoard():Promise<PublicSponsorBoard>{
   if(!databaseConfigured()) return {capacity:5,ads:[] as Sponsor[]};
   await connection();

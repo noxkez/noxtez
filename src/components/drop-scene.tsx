@@ -20,7 +20,7 @@ export function DropScene({decoration}:{decoration?:"mobile"|"tray"}={}){
       {tiles.map(({id,Icon},i)=>{
         const tool=tools.find(t=>t.id===id);
         const content=<><Icon size={35} strokeWidth={2.1}/><i/></>;
-        return <div key={id} className={"floating-file file-"+i}>{tool&&!decoration?<Link href={toolPath(id)} title={tool.title} aria-label={"Open "+tool.title}>{content}</Link>:<span>{content}</span>}</div>;
+        return <div key={id} className={"floating-file file-"+i}>{tool&&!decoration?<Link href={toolPath(id)} prefetch={false} title={tool.title} aria-label={"Open "+tool.title}>{content}</Link>:<span>{content}</span>}</div>;
       })}
       <div className="folder-front"><img className="folder-brand-mark" src="/noxtez-mark.svg" alt=""/></div>
     </div>

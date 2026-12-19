@@ -11,7 +11,7 @@ import { usePersonal } from "@/lib/personal";
 import { homeTrayMaxBytes,homeTrayMaxFiles,readHomeTrayDraft,replaceHomeTrayDraft,type HomeTrayDraft,type HomeTrayFile } from "@/lib/home-tray-draft";
 import { useCatalog } from "./catalog-context";
 import { ToolIcon } from "./icons";
-import { ToolCard } from "./tool-card";
+import { ToolCardView } from "./tool-card";
 import tray from "./drop-tray.module.css";
 import { TrayFilePreview, trayFileDetails } from "./tray-file-preview";
 
@@ -281,14 +281,20 @@ export function ToolDirectory({ initial = "" }: { initial?: string }) {
   const tools = useCatalog();
   const [category,setCategory] = useState(initial);
   const [filter,setFilter] = useState("");
-  const scoped = category ? tools.filter(tool => tool.category === category) : tools;
+  const { favorite } = usePersonal();
+  const favorites = useMemo(() => new Set(favorite),[favorite]);
+  const scoped = useMemo(() => category ? tools.filter(tool => tool.category === category) : tools,[category,tools]);
   const navigationOrder = useMemo(() => orderToolsForNavigation(tools),[tools]);
-  const results = category || filter.trim() ? searchTools(filter,scoped,scoped.length) : navigationOrder;
+  const results = useMemo(() => category || filter.trim() ? searchTools(filter,scoped,scoped.length) : navigationOrder,[category,filter,scoped,navigationOrder]);
+  const categoryOptions = useMemo(() => {
+    const enabled = new Set(tools.map(tool => tool.category));
+    return navigationCategories.filter(item => enabled.has(item.id));
+  },[tools]);
   return <><div className="directory-controls">
     <label className="inline-search"><Search size={18}/><input value={filter} onChange={event => {setFilter(event.target.value)}} placeholder="Search the catalog" aria-label="Search the catalog"/></label>
-    {!initial && <label className="category-select"><span className="sr-only">Category</span><select value={category} onChange={event => {setCategory(event.target.value)}}><option value="">All categories</option>{navigationCategories.filter(item => tools.some(tool => tool.category === item.id)).map(item => <option key={item.id} value={item.id}>{getCategory(item.id)?.name}</option>)}</select></label>}
+    {!initial && <label className="category-select"><span className="sr-only">Category</span><select value={category} onChange={event => {setCategory(event.target.value)}}><option value="">All categories</option>{categoryOptions.map(item => <option key={item.id} value={item.id}>{getCategory(item.id)?.name}</option>)}</select></label>}
     </div><p className="result-count" aria-live="polite">{results.length} {results.length === 1 ? "tool" : "tools"} <HardDrive size={14}/> Browser processing</p>
-    <div className="tool-grid">{results.map(tool => <ToolCard key={tool.id} tool={tool}/>)}</div>
+    <div className="tool-grid">{results.map(tool => <ToolCardView key={tool.id} tool={tool} saved={favorites.has(tool.id)}/>)}</div>
     {results.length === 0 && <div className="empty-box"><Search size={24}/><p>No matching tools.</p><button className="button button-outline" onClick={() => { setFilter(""); setCategory(initial); }}>Clear filters</button></div>}
   </>;
 }

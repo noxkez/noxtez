@@ -25,8 +25,12 @@ const mainNav = [
 ];
 export const openSearch = () => window.dispatchEvent(new Event("noxtez:search"));
 
-export function Shell({ children, enabledIds, brand, tezSettings, initialLanguage, supportUrl }: { children:ReactNode; enabledIds:string[]; brand:string; tezSettings:TezPublicSettings; initialLanguage:UiLanguage; supportUrl?:string }) {
-  const tools = useMemo(() => { const enabled = new Set(enabledIds);return registry.filter(tool => enabled.has(tool.id)); },[enabledIds]);
+export function Shell({ children, enabledIds, brand, tezSettings, initialLanguage, supportUrl }: { children:ReactNode; enabledIds:string[]|null; brand:string; tezSettings:TezPublicSettings; initialLanguage:UiLanguage; supportUrl?:string }) {
+  const tools = useMemo(() => {
+    if (enabledIds === null) return registry;
+    const enabled = new Set(enabledIds);
+    return registry.filter(tool => enabled.has(tool.id));
+  },[enabledIds]);
   const [language,setLanguage] = useState(initialLanguage);
   const t = uiMessages[language];
   const searchLabel = t.search.replace("{count}",new Intl.NumberFormat(language,{useGrouping:language!=="en"}).format(tools.length));

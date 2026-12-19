@@ -10,6 +10,7 @@ import "./studio.css";
 import "./refine.css";
 import { Shell } from "@/components/shell";
 import { brand,siteUrl } from "@/lib/brand";
+import { tools as fullCatalog } from "@/lib/catalog";
 import { publicCatalog, publicTezSettings } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,8 @@ const theme = "try{document.documentElement.dataset.theme=localStorage.getItem('
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const [tools,tez,cookieStore] = await Promise.all([publicCatalog(),publicTezSettings(),cookies()]);
   const language = normalizedUiLanguage(cookieStore.get(uiLanguageCookie)?.value);
-  return <html lang={language} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html:theme }}/></head><body><Shell enabledIds={tools.map(tool => tool.id)} brand={brand} tezSettings={tez} initialLanguage={language} supportUrl={configuredBuyMeACoffeeUrl(process.env.BUY_ME_A_COFFEE_URL)}>{children}</Shell></body></html>;
+  // The shell already has the same full registry. Send IDs only when owner rules filter it.
+  const enabledIds = tools.length === fullCatalog.length ? null : tools.map(tool => tool.id);
+  return <html lang={language} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html:theme }}/></head><body><Shell enabledIds={enabledIds} brand={brand} tezSettings={tez} initialLanguage={language} supportUrl={configuredBuyMeACoffeeUrl(process.env.BUY_ME_A_COFFEE_URL)}>{children}</Shell></body></html>;
 }
 

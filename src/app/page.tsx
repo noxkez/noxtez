@@ -4,14 +4,15 @@ import { MessagesSquare,Workflow } from "lucide-react";
 import { CategoryGrid, UniversalDrop } from "@/components/discover";
 import { HomeSupport } from "@/components/home-support";
 import { QuickTools } from "@/components/quick-tools";
-import { SponsorBoard } from "@/components/sponsor";
+import { SponsorBoardView } from "@/components/sponsor";
+import { publicBoard } from "@/server/sponsors";
 import { publicCatalog, featuredTools } from "@/server/settings";
 
 export default async function Home() {
-  const [tools,featured] = await Promise.all([publicCatalog(),featuredTools()]);
+  const [tools,featured,board] = await Promise.all([publicCatalog(),featuredTools(),publicBoard()]);
   return <div className="home-stage tool-home-stage">
     <div className="home-file-region"><HomeSupport/><UniversalDrop/></div>
-    <SponsorBoard/>
+    <SponsorBoardView {...board}/>
     <div className="tool-home-main tool-home-secondary">
       <QuickTools featured={featured.map(t=>t.id)}/>
       <RecentPanel/>

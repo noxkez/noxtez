@@ -1,6 +1,6 @@
 import { readFile,mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import postgres from "postgres";
 import { logDatabaseIssue } from "./public-db";
 
@@ -65,6 +65,8 @@ async function connect():Promise<Database> {
   if (process.env.NOXTEZ_LOCAL_DB !== "1") throw new Error("The database has not been configured.");
   const directory = process.env.NOXTEZ_LOCAL_DB_DIR || resolve(".data/pglite");
   if (directory !== "memory://") await mkdir(directory,{ recursive:true });
+  // Production uses Postgres. Don't initialize the local engine on Worker requests.
+  const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite(directory);
   await db.exec(await readFile(migrationPath(),"utf8"));
   await db.exec(await readFile(resolve("supabase/migrations/0002_inquiries.sql"),"utf8"));
