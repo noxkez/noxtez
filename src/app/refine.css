@@ -647,17 +647,18 @@ body .tool-home-stage .home-mobile-categories { display:none; }
 /* The support action is prominent without a vendor overlay on the file drop. */
 .home-drop-support-actions .home-coffee-trigger, .coffee-top, .coffee-nav { min-height:48px; padding:10px 17px; font-size:14px; color:#22102e; background:#bd5fff; border-color:transparent; gap:8px; }
 .home-drop-support-actions .home-coffee-trigger:hover, .coffee-top:hover, .coffee-nav:hover { background:#d18cff; }
-body .support-dialog { width:min(580px,calc(100% - 20px)); max-height:calc(100dvh - 20px); overflow:auto; }
-.support-dialog-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
-.support-dialog-heading .button { min-height:44px; }
+body .support-dialog { position:fixed; inset:0; margin:auto; width:min(580px,calc(100% - 28px)); height:fit-content; max-height:calc(100dvh - 28px); overflow:auto; }
+.support-dialog-actions { align-items:center; }
+.support-dialog-actions .button { min-height:44px; }
+.support-intro { font-size:14px; line-height:1.45; }
 .support-widget { display:block; width:100%; height:clamp(320px,62dvh,610px); border:1px solid var(--line); border-radius:10px; background:white; }
 .support-fallback { justify-self:start; min-height:44px; }
 .support-note { font-size:13px; }
-.support-note h3 { font-size:15px; font-weight:650; }
+.support-note summary { font-size:14px; font-weight:650; cursor:pointer; }
 .support-note p { margin-block:8px; }
 @media (max-width:640px) {
   .home-drop-support-actions .home-coffee-trigger { font-size:14px; min-height:48px; }
-  body .support-dialog > div { padding:12px; }
+
 }
 
 /* Coffee is an intentional action in Workspace and the top bar, not an overlay. */
@@ -677,3 +678,10 @@ body .support-dialog { width:min(580px,calc(100% - 20px)); max-height:calc(100dv
 }
 
 .coffee-brand-logo { display:block; flex:none; object-fit:contain; }
+
+@media (max-width:700px), (hover:none) and (pointer:coarse) {
+  body .support-dialog { width:min(360px,calc(100% - 28px)); }
+  body .support-dialog > div { padding:16px; gap:11px; }
+  .support-dialog h2 { font-size:20px; margin:0; }
+  .support-dialog-actions { justify-content:center; }
+}

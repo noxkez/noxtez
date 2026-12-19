@@ -14,7 +14,7 @@ const providerFixture = `<main><p>Simulated official checkout</p><p id="origin">
 </script>`;
 
 for (const [layout, viewport] of Object.entries(layouts)) {
-  test(`the ${layout} coffee controls open only the isolated official checkout`, async ({page}) => {
+  test(`the ${layout} coffee controls respect responsive checkout boundaries`, async ({page}) => {
     const requests: Array<{url:string;referrer?:string}> = [];
     await page.setViewportSize(viewport);
     await page.route("https://buymeacoffee.com/**", async route => {
@@ -57,16 +57,32 @@ for (const [layout, viewport] of Object.entries(layouts)) {
     const iframe = popup.locator('iframe[title="Buy Me a Coffee"]');
     const close = popup.getByRole("button",{name:"Maybe later",exact:true});
     await expect(popup).toBeVisible();
-    await expect(iframe).toHaveAttribute("referrerpolicy","no-referrer");
-    await expect(iframe).toHaveAttribute("sandbox","allow-scripts allow-forms allow-same-origin");
-    await expect(iframe.contentFrame().getByText("https://buymeacoffee.com",{exact:true})).toBeVisible();
-    await expect(iframe.contentFrame().getByText("Own cookie readable; parent DOM and storage denied")).toBeVisible();
-    expect(requests).toHaveLength(1);
-    expect(new URL(requests[0].url).pathname).toBe("/widget/page/noxkez");
-    expect(requests[0].referrer).toBeUndefined();
-    await expect(popup.getByRole("link",{name:"Continue to Buy Me a Coffee"})).toHaveAttribute("href","https://buymeacoffee.com/noxkez");
-    await expect(popup.getByRole("heading",{name:"A note from the creator"})).toBeVisible();
-    await expect(popup.getByText(/Thank you so much for supporting me!/)).toBeVisible();
+    await expect(popup.getByText(/Thanks for supporting Noxtez/)).toBeVisible();
+    if (mobile) {
+      await expect(iframe).toHaveCount(0);
+      await expect(popup.getByRole("button",{name:"Open official checkout"})).toHaveCount(0);
+      await expect(popup.getByRole("link",{name:"Buy me a coffee",exact:true})).toHaveAttribute("href","https://buymeacoffee.com/noxkez");
+      await expect(popup.getByRole("link")).toHaveCount(1);
+      await expect(popup.getByRole("button")).toHaveCount(1);
+      await expect(popup.getByText(/₹|rupees/i)).toHaveCount(0);
+      const box=(await popup.boundingBox())!;
+      expect(Math.abs(box.x+box.width/2-viewport.width/2)).toBeLessThan(2);
+      expect(Math.abs(box.y+box.height/2-viewport.height/2)).toBeLessThan(2);
+      expect(box.height).toBeLessThan(250);
+      expect(requests).toEqual([]);
+    } else {
+      await expect(iframe).toHaveAttribute("referrerpolicy","no-referrer");
+      await expect(iframe).toHaveAttribute("sandbox","allow-scripts allow-forms allow-same-origin");
+      await expect(iframe.contentFrame().getByText("https://buymeacoffee.com",{exact:true})).toBeVisible();
+      await expect(iframe.contentFrame().getByText("Own cookie readable; parent DOM and storage denied")).toBeVisible();
+      expect(requests).toHaveLength(1);
+      expect(new URL(requests[0].url).pathname).toBe("/widget/page/noxkez");
+      expect(requests[0].referrer).toBeUndefined();
+      await expect(popup.getByRole("link",{name:"Continue to Buy Me a Coffee"})).toHaveAttribute("href","https://buymeacoffee.com/noxkez");
+      await expect(popup.getByText(/Thank you so much for supporting me!/)).not.toBeVisible();
+      await popup.getByText("A note from the creator",{exact:true}).click();
+      await expect(popup.getByText(/Thank you so much for supporting me!/)).toBeVisible();
+    }
     await close.focus();
     await page.keyboard.press("Escape");
     await expect(popup).not.toBeVisible();
@@ -75,8 +91,14 @@ for (const [layout, viewport] of Object.entries(layouts)) {
 
     await top.click();
     await expect(popup).toBeVisible();
-    await expect(iframe.contentFrame().getByText("Own cookie readable; parent DOM and storage denied")).toBeVisible();
-    expect(requests).toHaveLength(2);
+    if (mobile) {
+      await expect(iframe).toHaveCount(0);
+      await expect(popup.getByRole("link",{name:"Buy me a coffee",exact:true})).toBeVisible();
+      expect(requests).toEqual([]);
+    } else {
+      await expect(iframe.contentFrame().getByText("Own cookie readable; parent DOM and storage denied")).toBeVisible();
+      expect(requests).toHaveLength(2);
+    }
     await close.click();
     await expect(popup).not.toBeVisible();
     await expect(top).toBeFocused();

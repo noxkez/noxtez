@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { navigationCategories, searchTools, toolPath,tools as registry } from "@/lib/catalog";
 import { Mark, ToolIcon } from "./icons";
 import { languages, normalizedUiLanguage, uiLanguageCookie, uiMessages, type UiLanguage } from "@/lib/ui-language";
-import { SupportContext, SupportDialog } from "./support-dialog";
+import { mobileSupportLayout, SupportContext, SupportDialog } from "./support-dialog";
 import { postponeSupportReminder, useSupportReminder } from "@/lib/support-reminder";
 
 const Tez = dynamic(() => import("./tez").then(module => module.Tez),{ loading: () => <p className="muted inset">Opening Tez…</p> });
@@ -54,7 +54,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
       supportReturn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     dialog.showModal();
-    setSupportOpen(checkout);
+    setSupportOpen(checkout && !mobileSupportLayout());
     if(checkout)postponeSupportReminder();
   },[]);
   const showReminder = useCallback(()=>showSupport(false),[showSupport]);

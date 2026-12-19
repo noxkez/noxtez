@@ -20,7 +20,8 @@ async function advanceTo(page:Page,time:number){
   await page.clock.fastForward(Math.max(0,time-now));
 }
 
-test("shows the full native panel after one minute, then no sooner than thirty minutes after it showed",async({page})=>{
+test("shows a native panel after one minute, then no sooner than thirty minutes after it showed",async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
   const requests:string[]=[];
   await page.route("https://buymeacoffee.com/**",route=>{
     requests.push(route.request().url());
@@ -37,7 +38,7 @@ test("shows the full native panel after one minute, then no sooner than thirty m
   expect(requests).toEqual([]);
   await advanceTo(page,first);
   await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByText(/Thank you for believing/)).toBeVisible();
+  await expect(panel(page).getByText(/Thanks for supporting Noxtez/)).toBeVisible();
   await expect(page.locator('iframe[title="Buy Me a Coffee"]')).toHaveCount(0);
   expect(requests).toEqual([]);
   await panel(page).getByRole("button",{name:"Maybe later"}).click();
@@ -98,4 +99,25 @@ test("shared cooldown suppresses the prompt and malformed storage fails quiet",a
   await advanceTo(page,reserved+halfHour);
   await expect(panel(page)).not.toBeVisible();
   await expect(page.getByRole("banner").getByRole("button",{name:"Buy me a coffee"})).toBeVisible();
+});
+
+test("the automatic phone prompt stays link-only and makes no provider request",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const requests:string[]=[];
+  await page.route("https://buymeacoffee.com/**",route=>{requests.push(route.request().url());return route.abort();});
+  await page.clock.install({time:clockStart});
+  await page.clock.pauseAt(clockStart+5_000);
+  await page.goto("/");
+  await ready(page);
+  const first=await due(page);
+  await advanceTo(page,first-1000);
+  await expect(panel(page)).not.toBeVisible();
+  await advanceTo(page,first);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByRole("link",{name:"Buy me a coffee",exact:true})).toHaveAttribute("href","https://buymeacoffee.com/noxkez");
+  await expect(panel(page).getByRole("button",{name:"Open official checkout"})).toHaveCount(0);
+  await expect(panel(page).locator("iframe")).toHaveCount(0);
+  expect(requests).toEqual([]);
+  await panel(page).getByRole("button",{name:"Maybe later"}).click();
+  await expect(panel(page)).not.toBeVisible();
 });
