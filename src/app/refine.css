@@ -643,3 +643,19 @@ body .tool-home-stage .home-mobile-categories { display:none; }
     display:block; color:var(--muted); position:absolute; inset:15px 11px auto auto;
   }
 }
+
+/* The support action is prominent without a vendor overlay on the file drop. */
+.home-drop-support-actions .home-coffee-trigger { min-height:48px; padding:10px 17px; font-size:14px; color:#22102e; background:#bd5fff; border-color:transparent; gap:8px; }
+.home-drop-support-actions .home-coffee-trigger:hover { background:#d18cff; }
+body .support-dialog { width:min(580px,calc(100% - 20px)); max-height:calc(100dvh - 20px); overflow:auto; }
+.support-dialog-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+.support-dialog-heading .button { min-height:44px; }
+.support-widget { display:block; width:100%; height:clamp(320px,62dvh,610px); border:1px solid var(--line); border-radius:10px; background:white; }
+.support-fallback { justify-self:start; min-height:44px; }
+.support-note { font-size:13px; }
+.support-note summary { cursor:pointer; font-weight:650; }
+.support-note p { margin-block:8px; }
+@media (max-width:640px) {
+  .home-drop-support-actions .home-coffee-trigger { font-size:14px; min-height:48px; }
+  body .support-dialog > div { padding:12px; }
+}

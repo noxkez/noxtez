@@ -38,7 +38,11 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
   const [collapsed, collapse] = useState(false);
   const [theme, setTheme] = useState("system");
   const supportDialog = useRef<HTMLDialogElement>(null);
-  const openSupport = supportUrl ? () => supportDialog.current?.showModal() : undefined;
+  const [supportOpen,setSupportOpen] = useState(false);
+  const openSupport = supportUrl ? () => {
+    supportDialog.current?.showModal();
+    if (supportDialog.current?.open) setSupportOpen(true);
+  } : undefined;
   const search = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
@@ -123,7 +127,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
     {tezEnabled && <dialog className="tez-drawer" ref={panel} onClose={() => setPanelOpen(false)} aria-label="Tez assistant" onClick={event => { if (event.target === panel.current) panel.current.close(); }}>
       <div className="tez-drawer-body"><header><Link href="/tez" className="button button-outline action-small" onClick={() => panel.current?.close()}>Open full page </Link><button className="icon-button" onClick={() => panel.current?.close()} aria-label="Close Tez"><X size={20}/></button></header>{panelOpen && <Tez compact/>}</div>
     </dialog>}
-    {supportUrl && <SupportDialog href={supportUrl} language={language} popup={supportDialog}/>}
+    {supportUrl && <SupportDialog href={supportUrl} language={language} popup={supportDialog} active={supportOpen&&path==="/"} dismiss={()=>setSupportOpen(false)}/>}
   </div></SupportContext.Provider></CatalogContext.Provider>;
 }
 
