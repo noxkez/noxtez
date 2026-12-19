@@ -11,8 +11,7 @@ test("Home previews a bounded escaped HTML snippet and locally renders a PDF fir
     "x".repeat(8200)+"NOT IN PREVIEW</html>";
   await upload.setInputFiles({name:"preview-test.html",mimeType:"text/html",buffer:Buffer.from(html)});
   const preview=home.getByTestId("document-file-preview");
-  await expect(preview.locator("pre")).toHaveCount(0);
-  await preview.getByRole("button",{name:"Preview source text"}).click();
+  await expect(preview.getByRole("button",{name:"Preview source text"})).toHaveCount(0);
   await expect(preview.locator("pre")).toContainText("<script>window.previewFixtureRan=true</script>");
   await expect(preview.locator("pre")).not.toContainText("NOT IN PREVIEW");
   await expect(preview.getByText(/only the first 8 KiB/)).toBeVisible();
@@ -23,8 +22,7 @@ test("Home previews a bounded escaped HTML snippet and locally renders a PDF fir
   await expect(home.getByRole("button",{name:"Choose files",exact:true})).toBeEnabled();
   const pdf=await PDFDocument.create();pdf.addPage([400,500]).drawText("Visible document");
   await upload.setInputFiles({name:"preview-test.pdf",mimeType:"application/pdf",buffer:Buffer.from(await pdf.save())});
-  await expect(preview.getByRole("img",{name:"First page of the selected PDF"})).toHaveCount(0);
-  await preview.getByRole("button",{name:"Preview first page",exact:true}).click();
+  await expect(preview.getByRole("button",{name:"Preview first page",exact:true})).toHaveCount(0);
   const image=preview.getByRole("img",{name:"First page of the selected PDF"});
   await expect(image).toBeVisible();
   await expect(image).toHaveAttribute("src",/^data:image\/png/);

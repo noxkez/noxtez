@@ -45,19 +45,18 @@ function OpenPreview({file}:{file:File}){
 }
 
 export function SourceFilePreviews({files}:{files:readonly File[]}){
-  const [open,setOpen]=useState(false);
-  const [selected,setSelected]=useState(0);
-  const index=Math.min(selected,Math.max(0,files.length-1));
-  useEffect(()=>{if(!files.length){setOpen(false);setSelected(0);}},[files.length]);
-  if(!files.length)return null;
-  const file=files[index];
-  return <details className={styles.details} open={open} onToggle={event=>setOpen(event.currentTarget.open)} data-testid="source-file-previews">
-    <summary>{files.length===1?"Preview source file":"Preview source files"}</summary>
-    {open&&<div className={styles.content}>
-      {files.length>1&&<label className="field"><span>Preview file</span><select value={index} onChange={event=>setSelected(Number(event.currentTarget.value))}>
+  const [selected,setSelected]=useState<File|null>(null);
+  const file=selected&&files.includes(selected)?selected:files[0];
+  useEffect(()=>{if(selected&&!files.includes(selected))setSelected(null);},[files,selected]);
+  if(!file)return null;
+  const index=files.indexOf(file);
+  return <section className={styles.panel} aria-label="Source file preview" data-testid="source-file-previews">
+    <h3>Source file preview</h3>
+    <div className={styles.content}>
+      {files.length>1&&<label className="field"><span>Preview file</span><select value={index} onChange={event=>setSelected(files[Number(event.currentTarget.value)]??null)}>
         {files.map((entry,position)=><option value={position} key={position}>{position+1}. {entry.name}</option>)}
       </select></label>}
       <OpenPreview file={file}/>
-    </div>}
-  </details>;
+    </div>
+  </section>;
 }

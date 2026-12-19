@@ -72,11 +72,10 @@ function message(error:unknown, fallback:string) {
 
 const previewFormats=new Set(["PNG","JPEG","WebP","VIDEO","AUDIO","PDF","CSV","JSON"]);
 function OriginalFilePreview({file,inspection}:{file:File;inspection:FileInspection}){
-  const [open,setOpen]=useState(false);
-  return <details className={styles.sourcePreview} onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary>Original file preview</summary>
-    {open&&<div><TrayFilePreview file={file} inspected={inspection}/></div>}
-  </details>;
+  return <section className={styles.sourcePreview} aria-label="Original file preview">
+    <h3>Original file preview</h3>
+    <div><TrayFilePreview file={file} inspected={inspection}/></div>
+  </section>;
 }
 
 export function FileWorkbench() {

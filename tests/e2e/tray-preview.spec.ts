@@ -35,5 +35,7 @@ test("tray loads the actual local raster, revokes it on removal, and keeps PDF i
   await picker.setInputFiles({name:"metadata.pdf",mimeType:"application/pdf",buffer:Buffer.from(await pdf.save())});
   await expect(page.getByText(/PDF 1\.7 ·/)).toBeVisible();
   await expect(preview).toBeVisible();
-  await expect(preview.locator("img,iframe,embed,object")).toHaveCount(0);
+  const documentPreview=page.getByTestId("document-file-preview");
+  await expect(documentPreview.getByRole("img",{name:"First page of the selected PDF"})).toBeVisible();
+  await expect(documentPreview.locator("iframe,embed,object")).toHaveCount(0);
 });
