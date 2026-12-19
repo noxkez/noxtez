@@ -13,7 +13,7 @@ test("a username conflict is attached to Username and only editing Username clea
   const username=dialog.getByRole("textbox",{name:"Username",exact:true});
   const displayName=dialog.getByRole("textbox",{name:"Display name",exact:true});
   const create=dialog.getByRole("button",{name:"Create identity",exact:true});
-  const field=dialog.locator(".field").filter({has:username});
+  const field=dialog.locator(".field").filter({has:page.getByRole("textbox",{name:"Username",exact:true})});
   await username.fill("already_taken");
   await create.click();
   const conflict=field.getByRole("alert");
