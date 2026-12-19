@@ -6,6 +6,8 @@ import {FileUp} from "lucide-react";
 import {takeFiles,validateFiles,acceptFor,fileSize,MAX_BATCH_BYTES} from "@/lib/files";
 import {recordRecent} from "@/lib/personal";
 import {rememberFiles} from "@/lib/local-files";
+import {clearActiveTabFiles,discardActiveTabFiles,readActiveTabFiles,saveActiveTabFiles} from "@/lib/active-tab-files";
+import {allowsGenericDraft} from "@/lib/tool-draft-policy";
 import {clearTextDraft,forgetWorkspaceFileDraft,readTextDraft,restoreWorkspaceFileDraft,saveWorkspaceFiles} from "@/lib/workspace-drafts";
 import {forgetPersistentToolDraft,readPersistentToolDraft,savePersistentToolDraft} from "@/lib/persistent-tool-drafts";
 import {bindPersistentStudioEdits} from "./studio/edit-draft";
@@ -50,11 +52,14 @@ export function Studio({tool}:{tool:Tool}){
   const [deviceReady,setDeviceReady]=useState(false);
   const [deviceEditId,setDeviceEditId]=useState<string>();
   const deviceEdits=useRef<ReturnType<typeof bindPersistentStudioEdits>|undefined>(undefined);
+  const activeKey="tool:"+tool.id;
+  const allowsActiveRecovery=tool.input==="file"&&allowsGenericDraft(tool);
   const editDraftSupported=tool.studio==="photo"||tool.studio==="pdf"||tool.studio==="advanced";
   const [error,setError]=useState("");
   const [revision,restart]=useState(0);
   const picker=useRef<HTMLInputElement>(null);
   const token=useRef(0);
+  const stagedInput=useRef<File[]>([]);
   function enableDeviceEdits(revision:string,source:File[],text:string){
     if(!editDraftSupported)return;
     const binding=bindPersistentStudioEdits(tool.id,revision,source,text,error=>{
@@ -81,27 +86,37 @@ export function Studio({tool}:{tool:Tool}){
       if(request!==token.current)return;
       await closeDeviceEdits();
       if(request!==token.current)return;
-      const key=tool.input==="file"?await saveWorkspaceFiles(tool.id,list):undefined;
+      if(allowsActiveRecovery&&!await saveActiveTabFiles(activeKey,list.some(file=>file.name.startsWith("clipboard."))?[]:list)&&request===token.current)
+        setRecoveryIssue("This file is open, but the browser could not keep it for refresh.");
       if(request!==token.current)return;
       if(editDraftId)clearTextDraft(editDraftId);
-      setEditDraftId(editDraftSupported&&key?"studio:"+key:undefined);setRetainEdits(false);setInlineConsent(false);setDeviceActive(false);
+      setEditDraftId(undefined);setRetainEdits(false);setInlineConsent(false);setDeviceActive(false);
       setFiles(list);restart(n=>n+1);setError("");
       if(tool.input==="file")rememberFiles(selected,tool.id);
     }catch(e){setError(e instanceof Error?e.message:"Unable to open file.");}
   }
   useEffect(()=>{
     recordRecent(tool.id);
-    const staged=takeFiles(tool.id);
+    const next=takeFiles(tool.id);
+    if(next.length)stagedInput.current=next;
+    const staged=stagedInput.current;
     if(staged.length)void add(staged);
     if(tool.input!=="file")return;
     let cancelled=false;
     const current=token.current;
-    // Historic opt-ins retain their existing behavior; loading one does not
-    // create a persistent copy. When explicitly enabled, the device copy wins.
-    void Promise.all([restoreWorkspaceFileDraft(tool.id),readPersistentToolDraft(tool.id).catch(()=>undefined)]).then(async ([tabCopy,deviceCopy])=>{
+    // The source actually open in this tab takes precedence over an older
+    // durable copy. Opening it does not create or replace that durable copy.
+    void Promise.all([allowsActiveRecovery?readActiveTabFiles(activeKey):null,restoreWorkspaceFileDraft(tool.id),readPersistentToolDraft(tool.id).catch(()=>undefined)]).then(async ([source,tabCopy,deviceCopy])=>{
       if(cancelled)return;
       setDeviceRevision(deviceCopy?.revision);setDeviceReady(true);
       if(staged.length||current!==token.current)return;
+      if(source!==null){
+        try{
+          if(source.length)await validateFiles(tool,source);
+          if(!cancelled&&current===token.current)setFiles(source);
+        }catch{if(!cancelled&&current===token.current)setRecoveryIssue("The file in this tab no longer matches the tool’s limits.");}
+        return;
+      }
       for(const saved of [deviceCopy,tabCopy]){
         if(!saved?.files.length)continue;
         try{
@@ -118,7 +133,7 @@ export function Studio({tool}:{tool:Tool}){
         }catch{/* Old files may no longer match this studio. */}
       }
     });
-    return ()=>{cancelled=true;const binding=deviceEdits.current;deviceEdits.current=undefined;if(binding)void binding.close();};
+    return ()=>{cancelled=true;++token.current;const binding=deviceEdits.current;deviceEdits.current=undefined;if(binding)void binding.close();};
   },[tool.id]);
   async function removeLegacyInlineRecovery(){
     if(recoveryBusy||!inlineConsent||!editDraftId)return;
@@ -150,11 +165,14 @@ export function Studio({tool}:{tool:Tool}){
         if(!latest)return;
         await forgetLegacyStudioCopy();
         await forgetPersistentToolDraft(tool.id,latest);
+        if(allowsActiveRecovery)await saveActiveTabFiles(activeKey,files.some(file=>file.name.startsWith("clipboard."))?[]:files);
         if(current===token.current){setDeviceRevision(undefined);setDeviceActive(false);}
         return;
       }
       const draft=await savePersistentToolDraft(tool.id,{files},deviceRevision??null);
       if(current!==token.current){await forgetPersistentToolDraft(tool.id,draft);return;}
+      if(allowsActiveRecovery)await discardActiveTabFiles(activeKey);
+      if(current!==token.current)return;
       setDeviceRevision(draft);setDeviceActive(true);enableDeviceEdits(draft,files,"");
     }catch(issue){
       if(current===token.current)setRecoveryIssue(issue instanceof Error?issue.message:"Could not update recovery on this device.");
@@ -166,12 +184,15 @@ export function Studio({tool}:{tool:Tool}){
     setRecoveryBusy(true);setRecoveryIssue("");
     try{
       const latest=await closeDeviceEdits();
+      let activeClearFailed=false;
+      if(allowsActiveRecovery){try{await clearActiveTabFiles(activeKey);}catch{activeClearFailed=true;}}
       if(latest)await forgetPersistentToolDraft(tool.id,latest);
       if(inlineConsent&&editDraftId)await forgetWorkspaceFileDraft(tool.id,editDraftId.slice("studio:".length));
       else await saveWorkspaceFiles(tool.id,[]);
       if(current!==token.current)return;
       if(editDraftId)clearTextDraft(editDraftId);
       setFiles([]);setEditDraftId(undefined);setRetainEdits(false);setInlineConsent(false);setDeviceRevision(undefined);setDeviceActive(false);restart(n=>n+1);setError("");
+      if(activeClearFailed)setRecoveryIssue("The file is closed, but the browser could not confirm erasing its recovery copy. Try clearing local data in Settings.");
     }catch{
       if(current===token.current)setRecoveryIssue("The browser could not remove the local draft. Try again.");
     }finally{if(current===token.current)setRecoveryBusy(false);}

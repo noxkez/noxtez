@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Download, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fileSize, inspectFile, stageFiles, supportsInspectedFile, takeFiles } from "@/lib/files";
+import { clearActiveTabFiles,readActiveTabFileDraft,saveActiveTabFiles } from "@/lib/active-tab-files";
 import { forgetWorkspaceFileDraft, restoreWorkspaceFileDraft } from "@/lib/workspace-drafts";
 import { forgetWorkbenchCopy, readWorkbenchCopy, safeWorkbenchSteps, saveWorkbenchCopy, updateWorkbenchCopySteps, watchWorkbenchCopy, type WorkbenchCopy } from "@/lib/workbench-copy";
 import styles from "./file-workbench.module.css";
@@ -21,6 +22,7 @@ type Report = {kind:Kind;summary:string[];warnings:string[];recommended?:string[
 type Result = {blob:Blob;name:string;summary:string[]};
 type Engine = {inspect:(file:File)=>Promise<Report>;run:(file:File, steps:Step[])=>Promise<Result>;actions:Partial<Record<Kind,readonly Action[]>>};
 const tool = "file-workbench";
+const tabWorkspace="workbench:source";
 const recoveryKey = "noxtez:workbench-plan:v1";
 const recipePrefix = "noxtez:workbench-recipe:v1:";
 const maxSteps = 10;
@@ -73,6 +75,11 @@ export function FileWorkbench() {
   const input=useRef<HTMLInputElement>(null);
   const started=useRef(false);
   const doing=useRef(false);
+  const opened=useRef(0);
+  const mounted=useRef(true);
+  const inspection=useRef(0);
+  const tabWrites=useRef<Promise<void>>(Promise.resolve());
+  const [tabIssue,setTabIssue]=useState("");
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
   const [drag,setDrag]=useState(false);
@@ -110,12 +117,26 @@ export function FileWorkbench() {
   }
   async function refreshCopy(){try{displayCopy(await readWorkbenchCopy());}catch{/* Work can continue without recovery. */}}
 
-  async function inspect(selected:File, copy:WorkbenchCopy|null=null, legacyRevision=""){
+  function storeTab(selected:File|null,plan:Step[]=[],revision?:string){
+    tabWrites.current=tabWrites.current.then(async()=>{
+      try{
+        if(!selected){await clearActiveTabFiles(tabWorkspace);return;}
+        if(await saveActiveTabFiles(tabWorkspace,[selected],JSON.stringify({plan,revision})))return;
+        await clearActiveTabFiles(tabWorkspace);
+        if(mounted.current)setTabIssue("This browser couldn’t keep this file for refresh. Keep your file handy.");
+      }catch{if(mounted.current)setTabIssue("Could not confirm that the current tab copy was updated.");}
+    });
+    return tabWrites.current;
+  }
+
+  async function inspect(selected:File, copy:WorkbenchCopy|null=null, legacyRevision="",tabPlan?:unknown){
+    const current=++inspection.current;
     adopt(copy);setActiveLegacy(legacyRevision);setConfirmReplace(null);
     setFile(selected);setReport(null);setEngine(null);setSteps([]);setRecipe([]);setResult(null);
     setIssue("");setStatus("");setStandalone(false);setAlternative(null);
     try{
       const info=await inspectFile(selected);
+      if(!mounted.current||current!==inspection.current)return;
       const format=info.format;
       const kind:Kind|null=format==="CSV"?"csv":format==="JSON"?"json":format==="PDF"?"pdf":format==="PNG"||format==="JPEG"||format==="WebP"?"image":null;
       if(!kind||info.issue){
@@ -127,38 +148,58 @@ export function FileWorkbench() {
       }
       const worker=await openEngine(kind);
       const checked=await worker.inspect(selected);
+      if(!mounted.current||current!==inspection.current)return;
       setEngine(worker);setReport(checked);setRecipe(savedPlan(checked.kind,worker));
-      if(copy||legacyRevision){
-        setSteps(cleanPlan(copy?.steps??storedDraftPlan(legacyRevision),checked.kind,worker));
+      if(copy||legacyRevision||tabPlan!==undefined){
+        setSteps(cleanPlan(copy?.steps??(legacyRevision?storedDraftPlan(legacyRevision):tabPlan),checked.kind,worker));
         setStatus("Recovered the file and its step list. Re-enter private options and review before running.");
       }
-    }catch(error){setIssue(message(error,"The file could not be inspected."));}
+    }catch(error){if(mounted.current&&current===inspection.current)setIssue(message(error,"The file could not be inspected."));}
   }
 
   useEffect(()=>{
+    mounted.current=true;
     const unwatch=watchWorkbenchCopy(()=>void refreshCopy());
     if(!started.current){
       started.current=true;
+      const version=opened.current;
+      const untouched=()=>mounted.current&&version===opened.current;
+      const deadline=window.setTimeout(()=>{if(mounted.current)setReady(true);},2500);
       void (async ()=>{
         const selected=takeFiles(tool)[0];
-        const [copy,draft]=await Promise.all([
-          readWorkbenchCopy().catch(()=>null),restoreWorkspaceFileDraft(tool),
+        if(selected)await storeTab(selected.name.startsWith("clipboard.")?null:selected);
+        const [copy,draft,tab]=await Promise.all([
+          readWorkbenchCopy().catch(()=>null),restoreWorkspaceFileDraft(tool),readActiveTabFileDraft(tabWorkspace).catch(()=>null),
         ]);
+        if(!mounted.current)return;
         displayCopy(copy);
         const earlier=draft?.consent==="tab"&&draft.revision&&draft.files[0]?{revision:draft.revision,file:draft.files[0]}:null;
         setLegacy(earlier);
-        if(selected)await inspect(selected);
-        else if(copy)await inspect(copy.file,copy);
+        if(!untouched())return;
+        if(selected){await inspect(selected);return;}
+        if(tab){
+          if(!tab.files[0])return; // Explicitly closed/cleared in this tab.
+          let meta:{plan?:unknown;revision?:unknown}={};
+          try{const raw=JSON.parse(tab.metadata??"null");if(raw&&typeof raw==="object")meta=raw;}catch{/* Still recover the original. */}
+          if(meta.revision&&copy?.revision!==meta.revision)return;
+          const current=await readActiveTabFileDraft(tabWorkspace).catch(()=>null);
+          if(!untouched()||current?.revision!==tab.revision)return;
+          await inspect(tab.files[0],meta.revision?copy:null,"",meta.plan??[]);
+          return;
+        }
+        if(copy)await inspect(copy.file,copy);
         else if(earlier)await inspect(earlier.file,null,earlier.revision);
-      })().finally(()=>setReady(true));
+      })().finally(()=>{window.clearTimeout(deadline);if(mounted.current)setReady(true);});
     }
-    return unwatch;
+    return ()=>{mounted.current=false;unwatch();};
   },[]);
 
   function writeRecovery(plan:Step[]){
     const session=active.current;
-    if(!session||!engine||!report)return;
+    if(!engine||!report)return;
     const safePlan=cleanPlan(plan,report.kind,engine);
+    if(file&&!file.name.startsWith("clipboard."))void storeTab(file,safePlan,session?.revision);
+    if(!session)return;
     session.pending=session.pending.then(async()=>{
       if(active.current!==session)return;
       const next=await updateWorkbenchCopySteps(session.revision,session.planRevision,safePlan);
@@ -173,14 +214,16 @@ export function FileWorkbench() {
     if(files.length!==1){setIssue("Choose one file for this workflow.");return;}
     const selected=files[0]; // Capture before the picker clears its live FileList.
     if(!begin())return;
-    try{await active.current?.pending;await inspect(selected);}
+    ++opened.current;++inspection.current;setTabIssue("");
+    try{await active.current?.pending;await storeTab(selected);await inspect(selected);}
     finally{finish();}
   }
 
   async function clear(){
     if(!ready||!begin())return;
+    ++opened.current;++inspection.current;
     try{
-      await active.current?.pending;
+      await active.current?.pending;await storeTab(null);
       adopt(null);setActiveLegacy("");setConfirmReplace(null);
       setFile(null);setReport(null);setEngine(null);setSteps([]);setRecipe([]);setResult(null);setStandalone(false);setAlternative(null);setIssue("");setStatus("File closed.");
     }finally{finish();}
@@ -205,6 +248,7 @@ export function FileWorkbench() {
         setIssue("The saved copy changed in another tab. Review it and try again.");
         return;
       }
+      if(active.current?.revision===saved.revision)await storeTab(null);
       displayCopy(null);setConfirmReplace(null);setStatus("Saved browser copy forgotten.");
     }catch{setIssue("Could not remove the saved copy. Try again or clear this site's browser data.");}
     finally{finish();}
@@ -216,7 +260,7 @@ export function FileWorkbench() {
       await active.current?.pending;
       const copy=await readWorkbenchCopy();
       displayCopy(copy);
-      if(copy)await inspect(copy.file,copy);
+      if(copy){++opened.current;await storeTab(copy.file,copy.steps,copy.revision);await inspect(copy.file,copy);}
       else setIssue("The saved copy is no longer available in this browser.");
     }catch{setIssue("Could not reopen the saved copy.");}
     finally{finish();}
@@ -243,6 +287,7 @@ export function FileWorkbench() {
         return;
       }
       adopt(copy);displayCopy(copy);setConfirmReplace(null);
+      await storeTab(file,copy.steps,copy.revision);
       setStatus("Saved a browser copy of this file and its step list.");
       if(activeLegacy){
         try{await forgetWorkspaceFileDraft(tool,activeLegacy);erasePlan();setLegacy(null);setActiveLegacy("");}
@@ -341,7 +386,7 @@ export function FileWorkbench() {
         </>}
         <div>
           <h3>Browser recovery</h3>
-          <p>Optional: save one file and its step list in this browser. There’s no time limit. Forget the copy here or clear site data to remove it. Your browser may clear it to free space. Results and private options aren’t saved. Avoid saving on shared devices.</p>
+          <p>The current file and supported steps reopen after refresh in this tab. Save a browser copy to reopen in a different tab. Browser copies have no fixed expiry. Forget the copy here or clear site data to remove it. Your browser may clear it to free space. Results and private options aren’t saved. Avoid saving on shared devices.</p>
           {saved&&<div className={styles.row}>
             <p>Saved copy: <strong>{saved.name}</strong></p>
             {(activeRevision!==saved.revision||planConflict)&&<button className="button button-outline" type="button" disabled={busy||!ready} onClick={()=>void openSaved()}>Open saved copy</button>}
@@ -392,6 +437,7 @@ export function FileWorkbench() {
         </>}
         {(!ready||busy)&&<p role="status">{!ready?"Checking for an open session…":"Working on this device…"}</p>}
         {issue&&<p role="alert" className={styles.alert}>{issue}</p>}
+        {tabIssue&&<p role="status">{tabIssue}</p>}
         {status&&<p role="status">{status}</p>}
       </section>
     </div>

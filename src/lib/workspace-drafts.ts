@@ -50,7 +50,7 @@ function mayKeepFiles(){
   try{return localStorage.getItem("noxtez:history")==="1"&&localStorage.getItem("noxtez:copies")==="1";}
   catch{return false;}
 }
-function tab(create:boolean):string|null{
+export function workspaceTabId(create:boolean):string|null{
   try{
     let id=sessionStorage.getItem(tabKey);
     if(!id&&create){id=crypto.randomUUID();sessionStorage.setItem(tabKey,id);}
@@ -74,7 +74,7 @@ function accessFileDrafts<T>(mode:IDBTransactionMode,op:(store:IDBObjectStore,do
   });
 }
 export async function restoreWorkspaceFileDraft(tool:string):Promise<FileDraft|undefined>{
-  const key=tab(false);
+  const key=workspaceTabId(false);
   if(!key)return undefined;
   try {
     const result=await accessFileDrafts<FileDraft|undefined>("readwrite",(store,done)=>{
@@ -96,7 +96,7 @@ export async function restoreWorkspaceFiles(tool:string):Promise<File[]>{
 }
 export async function saveWorkspaceFiles(tool:string,files:File[],consent?:"tab"):Promise<string|undefined>{
   const allowed=()=>consent==="tab"||mayKeepFiles();
-  const key=tab(!!files.length&&allowed());
+  const key=workspaceTabId(!!files.length&&allowed());
   if(!key)return;
   try {
     return await accessFileDrafts<string|undefined>("readwrite",(store,done)=>{
@@ -120,7 +120,7 @@ export async function saveWorkspaceFiles(tool:string,files:File[],consent?:"tab"
   } catch{/* Do not prevent processing if the browser declines file storage. */}
 }
 export async function forgetWorkspaceFileDraft(tool:string,revision:string):Promise<void>{
-  const key=tab(false);
+  const key=workspaceTabId(false);
   if(!key)return;
   await accessFileDrafts<void>("readwrite",(store,done)=>{
     const request=store.get(key);

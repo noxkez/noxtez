@@ -1,6 +1,6 @@
-import {expect,test,type Page} from "@playwright/test";
+import {devices,expect,test,type Page} from "@playwright/test";
 
-test.use({serviceWorkers:"block"});
+test.use({...devices["Pixel 7"],serviceWorkers:"block"});
 const checkbox=(page:Page)=>page.getByRole("checkbox",{name:"Keep a browser copy for this tool"});
 const dimensions=(page:Page)=>page.getByLabel("Target pixels (1–4096)");
 const edge=(page:Page)=>page.locator(".processor-input select");
@@ -22,7 +22,14 @@ test("explicit file recovery survives a new tab and elapsed days, without rerunn
   await expect(page.getByText(picture.name)).toBeVisible();
   await page.reload();
   await expect(checkbox(page)).toBeEnabled();
-  await expect(page.getByText(picture.name)).toHaveCount(0);
+  await expect(page).toHaveURL(path);
+  await expect(page.getByText(picture.name)).toBeVisible();
+  await expect(checkbox(page)).not.toBeChecked();
+  const fresh=await context.newPage();
+  await fresh.goto(path);
+  await expect(checkbox(fresh)).toBeEnabled();
+  await expect(fresh.getByText(picture.name)).toHaveCount(0);
+  await fresh.close();
 
   await page.goto("/");
   await page.getByLabel("Choose files",{exact:true}).setInputFiles(picture);
@@ -30,6 +37,9 @@ test("explicit file recovery survives a new tab and elapsed days, without rerunn
   await expect(page).toHaveURL(/\/tools\/image-resize$/);
   await expect(page.getByText(picture.name)).toBeVisible();
   await expect(checkbox(page)).not.toBeChecked();
+  await page.reload();
+  await expect(page).toHaveURL(path);
+  await expect(page.getByText(picture.name)).toBeVisible();
   await dimensions(page).fill("64");
   await expect(edge(page)).toHaveCount(1);
   await edge(page).selectOption("Height",{timeout:5000});
@@ -45,7 +55,14 @@ test("explicit file recovery survives a new tab and elapsed days, without rerunn
   await expect(edge(other)).toHaveValue("Height");
   await expect(other.getByText("Your result will appear here.")).toBeVisible();
   await checkbox(other).click();
-  await expect(other.getByText("Browser copy removed. Your current inputs are still open.")).toBeVisible();
+  await expect(other.getByText(/Browser copy removed. Your file can still be recovered in this tab/)).toBeVisible();
+  await other.reload();
+  await expect(other.getByText(picture.name)).toBeVisible();
+  await expect(checkbox(other)).not.toBeChecked();
+  await other.getByRole("button",{name:"Remove "+picture.name}).click();
+  await other.reload();
+  await expect(checkbox(other)).toBeEnabled();
+  await expect(other.getByText(picture.name)).toHaveCount(0);
 
   await page.bringToFront();
   await dimensions(page).fill("40");

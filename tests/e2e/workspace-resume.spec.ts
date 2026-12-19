@@ -23,7 +23,7 @@ test("tool reload keeps the deep link and only restores an enabled text draft",a
   await expect(source).toHaveValue("");
 });
 
-test("a real image above 2 MB opens and only restores when local copies are enabled",async({page})=>{
+test("a real image above 2 MB restores the open file without enabling history or copies",async({page})=>{
   await page.goto("/tools/photo-editor");
   const base64=await page.evaluate(()=>{
     const canvas=document.createElement("canvas");
@@ -49,26 +49,11 @@ test("a real image above 2 MB opens and only restores when local copies are enab
   await expect(page.getByLabel("Photo preview")).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/\/tools\/photo-editor$/);
-  await expect(page.getByText("large-resume-photo.png")).toHaveCount(0);
-  await page.evaluate(()=>{
-    localStorage.setItem("noxtez:history","1");
-    localStorage.setItem("noxtez:copies","1");
-  });
-  await picker.setInputFiles(fixture);
-  await expect(page.getByText("large-resume-photo.png")).toBeVisible();
-  await page.reload();
-  await expect(page).toHaveURL(/\/tools\/photo-editor$/);
   await expect(page.getByText("large-resume-photo.png")).toBeVisible();
   await expect(page.getByLabel("Photo preview")).toBeVisible();
+  expect(await page.evaluate(()=>[localStorage.getItem("noxtez:history"),localStorage.getItem("noxtez:copies")])).toEqual([null,null]);
   await page.getByRole("button",{name:"Clear",exact:true}).click();
-  await expect.poll(async()=>page.evaluate(async()=>{
-    const db=await new Promise<IDBDatabase>((resolve,reject)=>{
-      const open=indexedDB.open("noxtez-workspace-drafts",1);open.onsuccess=()=>resolve(open.result);open.onerror=reject;
-    });
-    try{return await new Promise<number>((resolve,reject)=>{
-      const count=db.transaction("files","readonly").objectStore("files").count();count.onsuccess=()=>resolve(count.result);count.onerror=reject;
-    });}finally{db.close();}
-  })).toBe(0);
+  await expect(page.getByText("large-resume-photo.png")).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("large-resume-photo.png")).toHaveCount(0);
 });

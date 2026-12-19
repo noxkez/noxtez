@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Clipboard, Download, FileUp, Play, Star, X } from "
 import { useEffect, useRef, useState } from "react";
 import type { Tool } from "@/lib/catalog";
 import { acceptFor, fileSize, takeFiles, validateFiles, MAX_BATCH_BYTES } from "@/lib/files";
+import {discardActiveTabFiles,readActiveTabFiles,saveActiveTabFiles} from "@/lib/active-tab-files";
 import {clearTextDraft,readTextDraft,restoreWorkspaceFiles,saveWorkspaceFiles} from "@/lib/workspace-drafts";
 import {rememberFiles} from "@/lib/local-files";
 import {allowsGenericDraft,allowsGenericDraftText,genericDraftOptions} from "@/lib/tool-draft-policy";
@@ -29,7 +30,9 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
   const skipDraftEffect=useRef(false);
   const draftVersion=useRef(0);
   const initialFile=useRef<File[]>([]);
+  const recoveryAction=useRef(0);
   const draftKey=workflow?"workflow:"+workflow:tool.id;
+  const activeKey="tool:"+draftKey;
   const suppressKey="noxtez:tool-draft-suppressed:"+draftKey;
   const allowsRecovery=allowsGenericDraft(tool);
   function suppressed(){
@@ -77,10 +80,12 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
   }
 
   useEffect(() => {
-    let cancelled=false;
+    let cancelled=false,timedOut=false;
+    const startingGeneration=generation.current,startingAction=recoveryAction.current;
+    const canRestore=()=>!cancelled&&generation.current===startingGeneration&&recoveryAction.current===startingAction;
     const deadline=window.setTimeout(()=>{
-      cancelled=true;
-      setDraftNotice("Browser recovery did not finish. You can still open and use files normally.");
+      timedOut=true;
+      setDraftNotice("Browser recovery is taking longer. You can still open and use files normally.");
       setReady(true);
     },2000);
     const next=takeFiles(tool.id);
@@ -91,21 +96,34 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
         // A fresh Home handoff always wins, without silently replacing
         // an already saved browser copy of a different file.
         suppress(true);
-        setDraftNotice("Files opened from Home are not saved automatically. Refresh reopens your last kept browser copy, if one exists.");
         void addFiles(staged);
         return;
       }
       if(!allowsRecovery){clearTextDraft(tool.id);return;}
+      if(tool.input==="file"){
+        const source=await readActiveTabFiles(activeKey);
+        if(!canRestore())return;
+        if(source!==null){
+          try{
+            if(source.length)await validateFiles(tool,source);
+            if(!canRestore())return;
+            queueFiles.current=source;setFiles(source);
+            if(source.length)setDraftNotice("Restored the file in this tab. Run the tool again to regenerate its result.");
+          }catch{if(canRestore())setDraftNotice("The file in this tab no longer matches the tool’s limits.");}
+          return;
+        }
+      }
+      if(timedOut||!canRestore())return;
       const wasSuppressed=suppressed();
       try{
           const saved=await readPersistentToolDraft(draftKey);
-          if(cancelled)return;
+          if(!canRestore()||timedOut)return;
           if(saved){
             if(saved.files.length)await validateFiles(tool,saved.files);
-            if(cancelled)return;
+            if(!canRestore()||timedOut)return;
             if(tool.input==="text"&&!allowsGenericDraftText(tool,saved.text)){
               await forgetPersistentToolDraft(draftKey,saved.revision);
-              if(!cancelled)setDraftNotice("A saved draft appeared to contain credentials and was not restored.");
+              if(canRestore()&&!timedOut)setDraftNotice("A saved draft appeared to contain credentials and was not restored.");
               return;
             }
             draftRevision.current=saved.revision;
@@ -119,7 +137,7 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
             return;
           }
       }catch{
-        if(cancelled)return;
+        if(!canRestore()||timedOut)return;
         setDraftNotice("A saved browser copy could not be opened.");
       }
       if(!wasSuppressed) {
@@ -131,10 +149,10 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
         }
         if(tool.input==="file"){
           const previous=await restoreWorkspaceFiles(tool.id);
-          if(cancelled||!previous.length)return;
+          if(!canRestore()||timedOut||!previous.length)return;
           try{
             await validateFiles(tool,previous);
-            if(cancelled)return;
+            if(!canRestore()||timedOut)return;
             queueFiles.current=previous;setFiles(previous);
           }catch{/* An old copy may not match current file limits. */}
         }
@@ -177,6 +195,7 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
 
   async function toggleDraft(enable:boolean){
     if(draftPending)return;
+    recoveryAction.current++;
     setDraftPending(true);
     setDraftNotice("");
     if(!enable){keepDraftRef.current=false;++draftVersion.current;}
@@ -187,7 +206,10 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
         const existing=await readPersistentToolDraft(draftKey);
         draftRevision.current=await savePersistentToolDraft(draftKey,input,existing?.revision??null);
         clearTextDraft(tool.id);
-        if(tool.input==="file")await saveWorkspaceFiles(tool.id,[]);
+        if(tool.input==="file"){
+          await saveWorkspaceFiles(tool.id,[]);
+          await discardActiveTabFiles(activeKey);
+        }
         suppress(false);
         skipDraftEffect.current=true;
         setDraftEnabled(true);
@@ -198,9 +220,12 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
         draftRevision.current=null;
         suppress(true);
         clearTextDraft(tool.id);
-        if(tool.input==="file")await saveWorkspaceFiles(tool.id,[]);
+        if(tool.input==="file"){
+          await saveWorkspaceFiles(tool.id,[]);
+          await saveActiveTabFiles(activeKey,files.some(file=>file.name.startsWith("clipboard."))?[]:files);
+        }
         setDraftEnabled(false);
-        setDraftNotice("Browser copy removed. Your current inputs are still open.");
+        setDraftNotice(tool.input==="file"?"Browser copy removed. Your file can still be recovered in this tab until you remove it.":"Browser copy removed. Your current inputs are still open.");
       }
     }catch(issue){
       if(!enable)keepDraftRef.current=keepDraft;
@@ -226,7 +251,14 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
         } else {
           const next = tool.multiple ? [...queueFiles.current,...selected] : selected;
           if (tool.multiple) await validateFiles(tool,next);
-          if (!keepDraftRef.current&&!suppressed()&&allowsRecovery) await saveWorkspaceFiles(tool.id,next);
+          if(current!==generation.current)return;
+          // A newly opened file is tab-local. It never replaces a separately
+          // kept browser copy unless the visitor explicitly chooses Keep again.
+          if(keepDraftRef.current){
+            ++draftVersion.current;draftRevision.current=null;setDraftEnabled(false);
+          }
+          if(allowsRecovery&&!await saveActiveTabFiles(activeKey,next.some(file=>file.name.startsWith("clipboard."))?[]:next)&&current===generation.current)
+            setDraftNotice("This file is open, but the browser could not keep it for refresh.");
           if(current!==generation.current)return;
           queueFiles.current = next;
           setFiles(next);
@@ -239,15 +271,17 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
     });
   }
   function reorder(index: number, delta: number) {
+    recoveryAction.current++;
     resetOutput();
     const next = [...files];
     [next[index],next[index+delta]] = [next[index+delta],next[index]];
     queueFiles.current = next;
     setFiles(next);
-    if(!keepDraftRef.current&&!suppressed()&&allowsRecovery)void saveWorkspaceFiles(tool.id,next);
+    if(!keepDraftRef.current&&allowsRecovery)void saveActiveTabFiles(activeKey,next.some(file=>file.name.startsWith("clipboard."))?[]:next);
   }
   function start() {
     if (locked) return;
+    recoveryAction.current++;
     resetOutput(); cleanup(); setBusy(true);
     try {
       const worker = new Worker(new URL("../engine/tool.worker.ts",import.meta.url),{ type:"module" });
@@ -288,10 +322,10 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
         {files.length > 0 && <ol className="processor-files file-list">{files.map((file,index) => <li key={file.name+index}>
           <span><b>{file.name}</b><small>{fileSize(file.size)}</small></span><div className="file-actions">
           {tool.multiple && <><button type="button" className="icon-button" aria-label={"Move " + file.name + " up"} disabled={locked || index === 0} onClick={() => reorder(index,-1)}><ArrowUp size={16}/></button><button type="button" className="icon-button" aria-label={"Move " + file.name + " down"} disabled={locked || index === files.length-1} onClick={() => reorder(index,1)}><ArrowDown size={16}/></button></>}
-          <button type="button" className="icon-button" aria-label={"Remove " + file.name} disabled={locked} onClick={() => { resetOutput(); queueFiles.current = files.filter((_,i) => i !== index); setFiles(queueFiles.current); if(!keepDraftRef.current&&!suppressed()&&allowsRecovery)void saveWorkspaceFiles(tool.id,queueFiles.current); }}><X size={16}/></button></div>
+          <button type="button" className="icon-button" aria-label={"Remove " + file.name} disabled={locked} onClick={() => { recoveryAction.current++; resetOutput(); queueFiles.current = files.filter((_,i) => i !== index); setFiles(queueFiles.current); if(!keepDraftRef.current&&allowsRecovery)void saveActiveTabFiles(activeKey,queueFiles.current.some(file=>file.name.startsWith("clipboard."))?[]:queueFiles.current); }}><X size={16}/></button></div>
         </li>)}</ol>}
         {tool.fields && <div className="field-grid">{tool.fields.map(field => <label className={field.type==="json" ? "field full-row" : "field"} key={field.key}><span>{field.label}</span>
-          {field.choices ? <select disabled={locked} value={values[field.key]} onChange={event => { setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}>{field.choices.map(choice => <option key={choice}>{choice}</option>)}</select> : field.type==="json" ? <textarea rows={3} maxLength={3000} value={values[field.key]} disabled={locked} onChange={event => { setValues({...values,[field.key]:event.target.value}); resetOutput(); }}/> : <input maxLength={3000} step="any" type={field.type} value={values[field.key]} disabled={locked} onChange={event => { setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}/>}
+          {field.choices ? <select disabled={locked} value={values[field.key]} onChange={event => { recoveryAction.current++; setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}>{field.choices.map(choice => <option key={choice}>{choice}</option>)}</select> : field.type==="json" ? <textarea rows={3} maxLength={3000} value={values[field.key]} disabled={locked} onChange={event => { recoveryAction.current++; setValues({...values,[field.key]:event.target.value}); resetOutput(); }}/> : <input maxLength={3000} step="any" type={field.type} value={values[field.key]} disabled={locked} onChange={event => { recoveryAction.current++; setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}/>}
         </label>)}</div>}
         {allowsRecovery&&(!!tool.input||!!tool.fields?.length)&&<label className="visual-row"><span><input type="checkbox" checked={keepDraft} disabled={locked}
           onChange={event=>void toggleDraft(event.currentTarget.checked)}/> Keep a browser copy for this tool</span>

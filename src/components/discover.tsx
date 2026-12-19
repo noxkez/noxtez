@@ -8,6 +8,7 @@ import { useEffect,useMemo,useId,useRef, useState } from "react";
 import { navigationCategories, orderToolsForNavigation, getCategory, searchTools, toolPath, type Tool } from "@/lib/catalog";
 import { inspectFile, fileSize, MAX_BATCH_BYTES, stageFiles, supportsInspectedFile, type FileInspection } from "@/lib/files";
 import { usePersonal } from "@/lib/personal";
+import { clearActiveTabFiles,readActiveTabFileDraft,saveActiveTabFiles } from "@/lib/active-tab-files";
 import { homeTrayMaxBytes,homeTrayMaxFiles,readHomeTrayDraft,replaceHomeTrayDraft,type HomeTrayDraft,type HomeTrayFile } from "@/lib/home-tray-draft";
 import { useCatalog } from "./catalog-context";
 import { ToolIcon } from "./icons";
@@ -15,8 +16,9 @@ import { ToolCardView } from "./tool-card";
 import tray from "./drop-tray.module.css";
 import { TrayFilePreview, trayFileDetails } from "./tray-file-preview";
 
+const homeTabWorkspace="home:tray";
 const workbenchFormats = new Set(["CSV", "JSON", "PDF", "PNG", "JPEG", "WebP"]);
-type Dropped = HomeTrayFile & { inspected: FileInspection };
+type Dropped = HomeTrayFile & { inspected: FileInspection; transientText?:boolean };
 const requireTwo = new Set(["pdf-merge","csv-append"]);
 const priority = ["csv-studio","csv-delimiters","csv-append","xlsx-to-csv","docx-text-extractor","html-format","pdf-editor","pdf-reader","pdf-merge","photo-editor","image-convert","audio-trim","video-clip","video-frame","zip-extract"];
 const score=(tool:Tool)=>{const rank=priority.indexOf(tool.id);return rank<0?priority.length:rank;};
@@ -58,24 +60,45 @@ export function UniversalDrop() {
     &&items.every(({file})=>file.size>0&&file.size<=archive.maxBytes)
     &&items.reduce((n,item)=>n+item.file.size,0)<=(archive.maxInputBatchBytes??MAX_BATCH_BYTES);
   function show(next:Dropped[]){live.current=next;setItems(next);}
+  async function saveTabTray(trayFiles:Dropped[]){
+    const next=trayFiles.filter(item=>!item.transientText);
+    try{
+      if(!next.length){await clearActiveTabFiles(homeTabWorkspace);return true;}
+      const saved=await saveActiveTabFiles(homeTabWorkspace,next.map(item=>item.file),JSON.stringify(next.map(item=>item.id)));
+      if(saved)return true;
+    }catch{/* Keep the unsaved tray usable even when browser storage is unavailable. */}
+    try{await clearActiveTabFiles(homeTabWorkspace);}catch{/* The older draft may be inaccessible as well. */}
+    return false;
+  }
   function initialize(){
     if(!loading.current){
       const canRestore=()=>mounted.current&&restoreAllowed.current;
-      // Let Home become usable even if browser storage stalls. An intact
-      // snapshot may finish later, but only while the user hasn't touched the tray.
+      const durable=readHomeTrayDraft().catch(()=>null);
+      void durable.then(draft=>{if(canRestore())setSaved(draft);});
       const restore=(async()=>{
-        const draft=await readHomeTrayDraft();
+        const tab=await readActiveTabFileDraft(homeTabWorkspace).catch(()=>null);
+        if(!canRestore())return;
+        if(tab){
+          // An empty tab snapshot is intentional: do not reopen a forgotten tray.
+          if(!tab.files.length)return;
+          let ids:unknown;
+          try{ids=JSON.parse(tab.metadata??"null");}catch{/* No reliable saved IDs. */}
+          const known=Array.isArray(ids)&&ids.length===tab.files.length&&ids.every(id=>typeof id==="string"&&id.length<=64)&&new Set(ids).size===ids.length?ids:undefined;
+          const inspected=await Promise.all(tab.files.map(async (file,i)=>({id:known?.[i]??crypto.randomUUID(),file,inspected:await inspectFile(file)})));
+          if(!canRestore())return;
+          const current=await readActiveTabFileDraft(homeTabWorkspace);
+          if(current?.revision!==tab.revision||!canRestore())return;
+          show(inspected);setStatus("Restored this tab’s file tray.");
+          return;
+        }
+        const draft=await durable;
         if(!draft||!canRestore())return;
         const inspected=await Promise.all(draft.files.map(async item=>({...item,inspected:await inspectFile(item.file)})));
         if(!canRestore())return;
         const current=await readHomeTrayDraft();
-        // A user in another tab (or Settings) may have forgotten/replaced it
-        // while we were re-inspecting. Do not resurrect a stale snapshot.
         if(current?.revision!==draft.revision||!canRestore())return;
-        setSaved(draft);
-        show(inspected);
-        setStatus("Restored the saved tray from this browser.");
-      })().catch(()=>{/* A blocked or unavailable store cannot block unsaved use. */});
+        setSaved(draft);show(inspected);setStatus("Restored the saved tray from this browser.");
+      })().catch(()=>{/* A blocked store cannot block unsaved use. */});
       let timeout:number|undefined;
       loading.current=Promise.race([restore,new Promise<void>(done=>{timeout=window.setTimeout(done,2500);})])
         .finally(()=>{
@@ -114,10 +137,13 @@ export function UniversalDrop() {
     if(!ready||!begin())return;
     setIssue("");setStatus("");
     try{
-      if(saved&&!await changeSaved([],saved.revision))return;
+      let durableCleared=true;
+      try{if(saved)durableCleared=await changeSaved([],saved.revision);}catch{durableCleared=false;}
+      const tabCleared=await saveTabTray([]);
       if(!forgetOnly)show([]);
-      setStatus(forgetOnly?"Saved tray forgotten.":"Tray cleared.");
-    }catch{setIssue("Could not remove the saved tray. Try again or clear this site's browser data.");}
+      if(durableCleared&&tabCleared)setStatus(forgetOnly?"Saved tray forgotten.":"Tray cleared.");
+      else setIssue("Could not confirm removal of all browser copies. Clear site data if an older tray remains.");
+    }catch{if(!forgetOnly)show([]);setIssue("Could not confirm removal of all browser copies.");}
     finally{finish();}
   }
   async function remove(id:string){
@@ -125,9 +151,21 @@ export function UniversalDrop() {
     setIssue("");setStatus("");
     try{
       if(saved?.files.some(item=>item.id===id)&&!await changeSaved(saved.files.filter(item=>item.id!==id),saved.revision))return;
-      show(live.current.filter(item=>item.id!==id));
+      const next=live.current.filter(item=>item.id!==id);
+      if(!await saveTabTray(next))setIssue("This browser couldn’t update the tray for refresh. Clear site data if an older copy reappears.");
+      show(next);
     }catch{setIssue("Could not remove this file from the saved tray.");}
     finally{finish();}
+  }
+  async function openWorkbench(item:Dropped){
+    if(!begin())return;
+    try{
+      if(item.transientText)await clearActiveTabFiles("workbench:source");
+      else await saveActiveTabFiles("workbench:source",[item.file]);
+    }catch{/* The file can still open in memory when storage is unavailable. */}
+    finally{
+      stageFiles("file-workbench",[item.file]);router.push("/workbench");finish();
+    }
   }
   function action(tool:Tool,files:File[],caption=tool.title,key=tool.id,group="batch"){
     const category=getCategory(tool.category);
@@ -154,7 +192,7 @@ export function UniversalDrop() {
     if(/^[\[{]/.test(text.trim())){try{JSON.parse(text);ext="json";}catch{ext="txt";}}
     else if(/^\s*(?:<!doctype\s+html|<[a-z][\w-]*[\s>])/i.test(text))ext="html";
     else if(/^[^\n]*[,;\t].*\r?\n[^\n]*[,;\t]/.test(text))ext="csv";
-    void add([new File([text],"clipboard."+ext,{type:"text/plain"})]);
+    void add([new File([text],"clipboard."+ext,{type:"text/plain"})],true);
   }
   useEffect(()=>{
     function pasted(e:ClipboardEvent){
@@ -179,7 +217,7 @@ export function UniversalDrop() {
       setIssue("Copy some text or an image first.");
     }catch{setIssue("Clipboard access is unavailable. Use Ctrl+V or Command+V, or choose a file.");}
   }
-  async function add(files: FileList | File[]) {
+  async function add(files: FileList | File[],transientText=false) {
     const selected=Array.from(files);
     if(!selected.length||!begin())return;
     restoreAllowed.current=false;
@@ -188,8 +226,10 @@ export function UniversalDrop() {
       await initialize();
       const available=homeTrayMaxFiles-live.current.length;
       if(selected.length>available)setIssue("The file tray holds up to 12 files.");
-      const inspected=await Promise.all(selected.slice(0,available).map(async file=>({id:crypto.randomUUID(),file,inspected:await inspectFile(file)})));
-      show([...live.current,...inspected]);
+      const inspected=await Promise.all(selected.slice(0,available).map(async file=>({id:crypto.randomUUID(),file,transientText,inspected:await inspectFile(file)})));
+      const next=[...live.current,...inspected];
+      if(!await saveTabTray(next))setIssue("This browser couldn’t keep these files for refresh. You can still use them in the open tray.");
+      show(next);
     }catch{setIssue("Could not inspect the selected files.");}
     finally{finish();}
   }
@@ -229,11 +269,11 @@ export function UniversalDrop() {
             <button className="button button-outline action-small" type="button" onClick={()=>void paste()} disabled={busy}>Paste more</button>
           </div>
           {ready&&<div>
-            <p className={tray.privacy}>{isSaved?"This tray is saved in this browser.":saved?"Tray changes aren’t saved. Refresh restores only the saved tray.":"Optional: save this tray to reopen it after refresh."}</p>
+            <p className={tray.privacy}>{isSaved?"This tray is saved in this browser.":saved?"These changes aren’t in your saved browser copy.":"Optional: save this tray to reopen it in another tab."}</p>
             {!isSaved&&<button className="button button-outline action-small" type="button" disabled={busy||!canSave} onClick={()=>void save()}>{saved?"Update saved tray":"Save tray in this browser"}</button>}
             {!canSave&&<p className={tray.privacy}>The browser copy is limited to 25 MB total.</p>}
             {saved&&<button className="button button-outline action-small" type="button" disabled={busy} onClick={()=>void clear(true)}>Forget saved tray</button>}
-            <p className={tray.privacy}>No fixed expiry or upload. Clear tray or site data to remove the copy. Your browser may clear it to free space. Avoid saving on shared devices.</p>
+            <p className={tray.privacy}>Files in this tray are kept locally for refresh in this tab. Pasted text is not kept automatically. Clear tray or clear site data to remove browser copies. Nothing is uploaded.</p>
           </div>}
           {status&&<p role="status" className={tray.privacy}>{status}</p>}
           {issue&&<p role="alert" className="small danger">{issue}</p>}
@@ -247,7 +287,7 @@ export function UniversalDrop() {
             const matches=perFile[index];
             return <div className={"drop-file-tools "+tray.suggestions} role="group" aria-label={"Tools for "+item.file.name} key={item.file.name+"-"+index}>
               {items.length>1&&<h4>{item.file.name}</h4>}
-              {item.inspected.format&&!item.inspected.issue&&workbenchFormats.has(item.inspected.format)&&<button type="button" className={"button match-action "+tray.action+" tone-green"} aria-label="Open in Workbench" onClick={()=>{stageFiles("file-workbench",[item.file]);router.push("/workbench");}}>
+              {item.inspected.format&&!item.inspected.issue&&workbenchFormats.has(item.inspected.format)&&<button type="button" className={"button match-action "+tray.action+" tone-green"} aria-label="Open in Workbench" disabled={busy} onClick={()=>void openWorkbench(item)}>
                 <span className={tray.actionIcon} aria-hidden="true"><Workflow size={19}/></span>
                 <span className={tray.actionCopy}><strong>Open in Workbench</strong><span>Inspect, chain fixes, and export on this device.</span></span>
                 <ChevronRight className={tray.actionArrow} size={16} aria-hidden="true"/>

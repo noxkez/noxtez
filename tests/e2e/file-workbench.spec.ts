@@ -35,6 +35,10 @@ test.describe("private file workbench", () => {
     await expect(page).toHaveURL(/\/workbench(?:[/?#]|$)/);
     await expect(page.getByText("mobile-leads.csv", {exact: true})).toBeVisible();
     await expect(button(page, "Trim spaces")).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(/\/workbench(?:[/?#]|$)/);
+    await expect(page.getByRole("heading",{name:"mobile-leads.csv",exact:true})).toBeVisible();
+    await expect(button(page,"Trim spaces")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
     await page.goto("/tools/csv-delimiters");
     await expect(page.getByRole("textbox", {name: "Delimited text"})).toBeVisible();
@@ -95,7 +99,7 @@ test.describe("private file workbench", () => {
     expect(unexpectedRequests).toEqual([]);
   });
 
-  test("browser recovery is opt-in and survives a new tab without saving private options", async ({page, context}) => {
+  test("direct file recovers in this tab; opt-in copy reopens in a new tab without private options", async ({page, context}) => {
     const fileName = "browser-Recovery.csv";
     const fileContent = csvFile(fileName, "id,value\n0001, sample \n0002,");
     const filename = page.getByRole("heading",{name:fileName,exact:true});
@@ -104,9 +108,13 @@ test.describe("private file workbench", () => {
     await expect(filename).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(/\/workbench(?:[/?#]|$)/);
-    await expect(button(page, "Choose a file")).toBeEnabled();
-    await expect(filename).toHaveCount(0);
-    await choose(page, fileContent);
+    await expect(filename).toBeVisible();
+    await expect(button(page,"Trim spaces")).toBeVisible();
+    const fresh=await context.newPage();
+    await fresh.goto("/workbench");
+    await expect(button(fresh,"Choose a file")).toBeEnabled();
+    await expect(fresh.getByRole("heading",{name:fileName,exact:true})).toHaveCount(0);
+    await fresh.close();
     await button(page, "Trim spaces").click();
     await button(page, "Fill blank cells").click();
     await page.getByLabel("Fill value").fill("private original");

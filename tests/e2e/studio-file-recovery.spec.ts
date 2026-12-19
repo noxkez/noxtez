@@ -1,7 +1,9 @@
-import {test,expect} from "@playwright/test";
+import {devices,test,expect} from "@playwright/test";
 import {readFile} from "node:fs/promises";
 
-test("CSV Append keeps originals in this browser only after opt-in and forgets them on request",async({page,context})=>{
+test.use({...devices["Pixel 7"],serviceWorkers:"block"});
+
+test("CSV Append restores active files in the same tab and keeps cross-tab access optional",async({page,context})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto("/tools/csv-append");
   await page.locator("html[data-large]").waitFor();
@@ -23,11 +25,14 @@ test("CSV Append keeps originals in this browser only after opt-in and forgets t
   await page.reload();
   await expect(page).toHaveURL(/\/tools\/csv-append$/);
   await page.locator("html[data-large]").waitFor();
-  await expect(keep).toHaveCount(0);
-  await expect(first).toHaveCount(0);
-
-  await source.setInputFiles(files);
+  await expect(first).toBeVisible();
   await expect(second).toBeVisible();
+  await expect(keep).not.toBeChecked();
+  const fresh=await context.newPage();
+  await fresh.goto("/tools/csv-append");
+  await fresh.locator("html[data-large]").waitFor();
+  await expect(fresh.getByText("1. original-a.csv",{exact:true})).toHaveCount(0);
+  await fresh.close();
   const defaultMatching=await matching.inputValue();
   await matching.selectOption("union");
   await keep.click();
@@ -57,13 +62,18 @@ test("CSV Append keeps originals in this browser only after opt-in and forgets t
   await expect(second).toBeVisible();
   await page.reload();
   await page.locator("html[data-large]").waitFor();
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  await expect(keep).not.toBeChecked();
+  await page.getByRole("button",{name:"Clear",exact:true}).click();
   await expect(first).toHaveCount(0);
-  await expect(second).toHaveCount(0);
+  await page.reload();
+  await page.locator("html[data-large]").waitFor();
+  await expect(first).toHaveCount(0);
 
-  // Remove the persistent copy through the Settings entry point too.
+  // Settings must clear active copies, even with history and Keep off.
   await source.setInputFiles(files);
-  await keep.click();
-  await expect(keep).toBeChecked();
+  await expect(first).toBeVisible();
   await page.goto("/settings");
   await page.getByRole("button",{name:"Clear local data",exact:true}).click();
   await page.getByRole("button",{name:"Confirm clear",exact:true}).click();

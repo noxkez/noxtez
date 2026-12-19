@@ -1,4 +1,5 @@
 "use client";
+import {clearAllActiveTabFiles} from "./active-tab-files";
 import {clearWorkspaceFiles} from "./workspace-drafts";
 export type RecentFile={key:string;name:string;size:number;time:number;tool:string;file?:File};
 const storeName="noxtez-recent";
@@ -21,8 +22,9 @@ function access<T>(write:boolean,op:(store:IDBObjectStore)=>IDBRequest<T>){
 }
 export const listLocal=async()=>((await access(false,s=>s.getAll())) as RecentFile[]).sort((a,b)=>b.time-a.time);
 const notify=()=>window.dispatchEvent(new Event("noxtez:files"));
-export async function clearLocal(){
+export async function clearLocal(includeActiveTabFiles=false){
   if(!("indexedDB" in window))return;
+  if(includeActiveTabFiles)await clearAllActiveTabFiles();
   await access(true,s=>s.clear());await clearWorkspaceFiles();notify();
 }
 export async function forgetFile(key:string){await access(true,s=>s.delete(key));notify();}

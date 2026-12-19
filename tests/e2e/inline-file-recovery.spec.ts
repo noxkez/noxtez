@@ -23,7 +23,7 @@ async function pngFixture(page:Page){
   return {name:"inline-photo.png",mimeType:"image/png",buffer:Buffer.from(base64,"base64")};
 }
 
-test("Phone Home to Photo Editor keeps this route, then restores the file only after browser opt-in",async({page,context})=>{
+test("Phone Home to Photo Editor restores the active file; a new tab needs a saved copy",async({page,context})=>{
   await page.goto("/");
   const fixture=await pngFixture(page);
   await openFromHome(page,fixture,"Photo Editor","photo-editor");
@@ -32,9 +32,14 @@ test("Phone Home to Photo Editor keeps this route, then restores the file only a
   await page.reload();
   await expect(page).toHaveURL(/\/tools\/photo-editor$/);
   await waitForChooser(page,"Open local file");
-  await expect(page.getByText(fixture.name,{exact:true})).toHaveCount(0);
+  await expect(page.getByText(fixture.name,{exact:true})).toBeVisible();
+  await expect(recovery(page)).not.toBeChecked();
+  const fresh=await context.newPage();
+  await fresh.goto("/tools/photo-editor");
+  await waitForChooser(fresh,"Open local file");
+  await expect(fresh.getByText(fixture.name,{exact:true})).toHaveCount(0);
+  await fresh.close();
 
-  await page.getByLabel("Open local file",{exact:true}).setInputFiles(fixture);
   await recovery(page).click();
   await expect(recovery(page)).toBeChecked();
   expect(await page.evaluate(()=>[localStorage.getItem("noxtez:history"),localStorage.getItem("noxtez:copies")])).toEqual([null,null]);
@@ -95,6 +100,10 @@ test("Phone Home to PDF Editor restores a device copy; Clear removes it",async({
   doc.addPage([320,460]).drawText("Synthetic source",{x:35,y:140});
   const fixture={name:"inline-pdf.pdf",mimeType:"application/pdf",buffer:Buffer.from(await doc.save())};
   await openFromHome(page,fixture,"PDF Editor","pdf-editor");
+  await page.reload();
+  await expect(page).toHaveURL(/\/tools\/pdf-editor$/);
+  await expect(page.getByText(fixture.name,{exact:true})).toBeVisible();
+  await expect(recovery(page)).not.toBeChecked();
   await recovery(page).click();
   await expect(recovery(page)).toBeChecked();
   await page.reload();
