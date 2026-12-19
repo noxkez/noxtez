@@ -3,7 +3,7 @@ import {expect,test,type Page} from "@playwright/test";
 test.use({serviceWorkers:"block"});
 const checkbox=(page:Page)=>page.getByRole("checkbox",{name:"Keep a browser copy for this tool"});
 const dimensions=(page:Page)=>page.getByLabel("Target pixels (1–4096)");
-const edge=(page:Page)=>page.locator(".processor select").filter({has:page.locator('option[value="Height"]')});
+const edge=(page:Page)=>page.locator(".processor-input select");
 
 test("explicit file recovery survives a new tab and elapsed days, without rerunning or reviving cleared copies",async({page,context})=>{
   const path="/tools/image-resize";
@@ -31,7 +31,8 @@ test("explicit file recovery survives a new tab and elapsed days, without rerunn
   await expect(page.getByText(picture.name)).toBeVisible();
   await expect(checkbox(page)).not.toBeChecked();
   await dimensions(page).fill("64");
-  await edge(page).selectOption("Height");
+  await expect(edge(page)).toHaveCount(1);
+  await edge(page).selectOption("Height",{timeout:5000});
   await checkbox(page).click();
   await expect(page.getByText("Browser copy saved on this device.")).toBeVisible();
 
