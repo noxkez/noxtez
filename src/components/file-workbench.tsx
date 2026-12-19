@@ -364,7 +364,7 @@ export function FileWorkbench() {
           onDragLeave={e=>{if(!(e.relatedTarget instanceof Node)||!e.currentTarget.contains(e.relatedTarget))setDrag(false);}}
           onDrop={e=>{e.preventDefault();setDrag(false);void select(e.dataTransfer.files);}}>
           <UploadCloud size={24} aria-hidden="true"/>
-          <p>Drop a PDF, CSV, TSV, JSON, JPG, PNG, or WebP.</p>
+          <p>Drop a PDF, CSV, TSV, PSV, JSON, JPEG (JPG), PNG, or WebP.</p>
           <input type="file" hidden ref={input} aria-label="Choose a file" accept=".pdf,.csv,.tsv,.psv,.json,.jpg,.jpeg,.png,.webp"
             onChange={e=>{void select(e.currentTarget.files);e.currentTarget.value="";}}/>
           <button className="button button-outline" type="button" disabled={!ready||busy} onClick={()=>input.current?.click()}>{file?"Choose another file":"Choose a file"}</button>

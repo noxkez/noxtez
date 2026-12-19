@@ -12,9 +12,13 @@ export {trayFileDetails} from "@/lib/tray-preview";
 const previewDocuments=new Set(["PDF","CSV","JSON","TEXT","HTML"]);
 const mediaTypes:Readonly<Record<string,string>>={
   "MP4 video":"video/mp4",
+  "QuickTime video":"video/quicktime",
   "WebM video":"video/webm",
   "Ogg video":"video/ogg",
   "WAV audio":"audio/wav",
+  "MP3 audio":"audio/mpeg",
+  "FLAC audio":"audio/flac",
+  "AAC audio":"audio/aac",
   "MP4 audio":"audio/mp4",
   "WebM audio":"audio/webm",
   "Ogg audio":"audio/ogg",
@@ -25,25 +29,13 @@ function LocalMediaPreview({file,label,video}:{file:File;label:string;video:bool
   const [source,setSource]=useState<{file:File;label:string;url:string}>();
   const [failed,setFailed]=useState<{file:File;label:string;url?:string}>();
   useEffect(()=>{
-    let active=true;
-    let url:string|undefined;
-    void (async()=>{
-      let type=mediaTypes[label];
-      if(label==="Audio"){
-        // Inspection has already identified MPEG or FLAC. Distinguish the
-        // FLAC signature without treating the filename or supplied MIME as truth.
-        const bytes=new Uint8Array(await file.slice(0,4).arrayBuffer());
-        type=bytes[0]===0x66&&bytes[1]===0x4c&&bytes[2]===0x61&&bytes[3]===0x43?"audio/flac":"audio/mpeg";
-      }
-      if(!active)return;
-      if(!type){setFailed({file,label});return;}
-      url=URL.createObjectURL(file.slice(0,file.size,type));
+    const type=mediaTypes[label];
+    if(!type){setFailed({file,label});return;}
+    try{
+      const url=URL.createObjectURL(file.slice(0,file.size,type));
       setSource({file,label,url});
-    })().catch(()=>{if(active)setFailed({file,label});});
-    return ()=>{
-      active=false;
-      if(url)URL.revokeObjectURL(url);
-    };
+      return ()=>URL.revokeObjectURL(url);
+    }catch{setFailed({file,label});}
   },[file,label]);
   const url=source?.file===file&&source.label===label?source.url:undefined;
   const unavailable=failed?.file===file&&failed.label===label&&failed.url===url;

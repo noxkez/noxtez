@@ -1,4 +1,5 @@
 import {workflowTools} from "../src/lib/directory/workflows";
+import {videoTools} from "../src/lib/directory/video";
 import { studioTools } from "../src/lib/directory/studio";
 import { daily,documents } from "../src/lib/directory/daily";
 import { calculators } from "../src/lib/directory/calculators";
@@ -59,7 +60,7 @@ test("live registry has valid routes, categories, metadata and exercised tool ID
   const ids = tools.map(tool => tool.id);
   assert.equal(new Set(ids).size,ids.length);
   const browserCases = ["xlsx-to-csv","docx-text-extractor","image-compress","image-convert","image-resize","image-rotate","image-info","qr-code","csv-reconciliation","csv-reshape","csv-schema","csv-delimiters"];
-  assert.deepEqual([...ids].sort(),[...Object.keys(cases),...browserCases,...workflowTools.map(t=>t.id),...studioTools.map(t=>t.id),...operations.keys(),...[...daily,...documents,...calculators].map(t=>t.id)].sort());
+  assert.deepEqual([...ids].sort(),[...Object.keys(cases),...browserCases,...workflowTools.map(t=>t.id),...videoTools.map(t=>t.id),...studioTools.map(t=>t.id),...operations.keys(),...[...daily,...documents,...calculators].map(t=>t.id)].sort());
   for (const tool of tools) {
     assert.match(tool.id,/^[a-z0-9-]+$/); assert.ok(categories.some(category => category.id===tool.category));
     assert.ok(tool.guide.length > 20 && tool.maxBytes > 0 && tool.seo.description);

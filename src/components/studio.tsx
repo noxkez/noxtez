@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import type {Tool} from "@/lib/catalog";
 import {useState,useEffect,useRef} from "react";
 import {FileUp} from "lucide-react";
-import {takeFiles,validateFiles,acceptFor,fileSize,MAX_BATCH_BYTES} from "@/lib/files";
+import {takeFiles,validateFiles,toolFileFormatSpec,fileSize,MAX_BATCH_BYTES} from "@/lib/files";
 import {recordRecent} from "@/lib/personal";
 import {rememberFiles} from "@/lib/local-files";
 import {clearActiveTabFiles,discardActiveTabFiles,readActiveTabFiles,saveActiveTabFiles} from "@/lib/active-tab-files";
@@ -27,7 +27,6 @@ const editors={
  "subtitle-studio":dynamic<EditorProps>(()=>import("./studio/subtitle-studio")),
  "invoice-review":dynamic<EditorProps>(()=>import("./studio/invoice-review")),
  "career":dynamic<EditorProps>(()=>import("./studio/career")),
- "regional-voice":dynamic<EditorProps>(()=>import("./studio/regional-voice")),
  office:dynamic<EditorProps>(()=>import("./studio/office")),
  "csv-reshape":dynamic<EditorProps>(()=>import("./studio/csv-reshape")),
  "csv-schema":dynamic<EditorProps>(()=>import("./studio/csv-schema")),
@@ -204,16 +203,16 @@ export function Studio({tool}:{tool:Tool}){
     }finally{if(current===token.current)setRecoveryBusy(false);}
   }
   const Editor=editors[tool.studio!];
-  const accept=tool.id==="zip-extract"?".zip":tool.studio==="media"?(tool.id==="video-frame"?"video/*":"audio/*"):acceptFor(tool.formats);
-  const fileLabel=tool.studio==="media"?(tool.id==="video-frame"?"a video":"an audio file"):tool.id==="zip-extract"?"a ZIP archive":tool.formats?.join(", ")??"files";
+  const formatSpec=toolFileFormatSpec(tool);
   const ready=files.length || !tool.input || ["text-to-pdf","html-format","invoice-batch-review","lead-follow-up"].includes(tool.id) || tool.category==="data";
   return <div className="visual-studio panel" onDragOver={e=>{if(tool.input==="file")e.preventDefault();}} onDrop={e=>{if(tool.input==="file"){e.preventDefault();void add(Array.from(e.dataTransfer.files));}}}>
     {tool.input==="file"&&<div className={"visual-loader "+(files.length?"loaded":"")}>
-      <input ref={picker} hidden aria-label="Open local file" type="file" accept={accept} multiple={tool.multiple} onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value="";}}/>
+      <input ref={picker} hidden aria-label="Open local file" type="file" accept={formatSpec.accept} multiple={tool.multiple} onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value="";}}/>
       <button className="button button-primary" onClick={()=>picker.current?.click()}><FileUp size={17}/>{files.length?tool.multiple?"Add files":"Replace file":tool.multiple?"Choose files":"Choose a file"}</button>
-      <span>{files.length?files.length===1?files[0].name:files.length+" files":"or drop "+fileLabel+" here · "+fileSize(tool.maxBytes)+" per file"}{tool.multiple&&<small> · Up to {tool.maxFiles} files, {fileSize(tool.maxInputBatchBytes ?? MAX_BATCH_BYTES)} total</small>}</span>
+      <span>{files.length?files.length===1?files[0].name:files.length+" files":"or drop files here · "+fileSize(tool.maxBytes)+" per file"}{tool.multiple&&<small> · Up to {tool.maxFiles} files, {fileSize(tool.maxInputBatchBytes ?? MAX_BATCH_BYTES)} total</small>}</span>
       {!!files.length&&<button className="button button-outline" disabled={recoveryBusy||!deviceReady} onClick={()=>void clearFiles()}>Clear</button>}
     </div>}
+    {tool.input==="file"&&<p className="small muted">File formats: {formatSpec.label}{formatSpec.browserDependent&&" · Browser codec support varies."}</p>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     {files.length===1&&editDraftSupported&&!deviceActive&&inlineConsent&&<label className="visual-row"><span><input type="checkbox"
       checked={inlineConsent} disabled={recoveryBusy} onChange={()=>void removeLegacyInlineRecovery()}/>

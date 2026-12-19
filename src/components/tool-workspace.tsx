@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Clipboard, Download, FileUp, Play, Star, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Tool } from "@/lib/catalog";
-import { acceptFor, fileSize, takeFiles, validateFiles, MAX_BATCH_BYTES } from "@/lib/files";
+import { toolFileFormatSpec, fileSize, takeFiles, validateFiles, MAX_BATCH_BYTES } from "@/lib/files";
 import {discardActiveTabFiles,readActiveTabFiles,saveActiveTabFiles} from "@/lib/active-tab-files";
 import {SourceFilePreviews} from "./source-file-previews";
 import {clearTextDraft,readTextDraft,restoreWorkspaceFiles,saveWorkspaceFiles} from "@/lib/workspace-drafts";
@@ -308,16 +308,17 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
     anchor.href = url; anchor.download = name; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url),60_000);
   }
+  const formatSpec = toolFileFormatSpec(tool);
   return <div className="processor">
     <section className="panel processor-input" aria-labelledby="input-heading">
       <div className="panel-header"><h2 id="input-heading">Input</h2>{!tool.input && tool.fields?.length && <button className="button button-outline action-small" type="button" disabled={locked} onClick={()=>{setValues(Object.fromEntries(tool.fields!.map(f=>[f.key,f.default])));resetOutput();}}>Reset examples</button>}{tool.input === "text" && tool.sample && <button className="button button-outline action-small" type="button" disabled={locked} onClick={() => { generation.current++; resetOutput(); setText(tool.sample!); }}>Use sample</button>}</div>
       <form className="processor-form" onSubmit={event => { event.preventDefault(); start(); }}>
-        {(tool.input === "file" || (tool.input === "text" && tool.formats)) && <input ref={fileInput} hidden type="file" aria-label="Open local file" accept={acceptFor(tool.formats)} multiple={tool.multiple} onChange={event => { if (event.target.files) void addFiles(event.target.files); event.target.value = ""; }}/>}
+        {(tool.input === "file" || (tool.input === "text" && tool.formats)) && <input ref={fileInput} hidden type="file" aria-label="Open local file" accept={formatSpec.accept} multiple={tool.multiple} onChange={event => { if (event.target.files) void addFiles(event.target.files); event.target.value = ""; }}/>}
         {tool.input === "text" && <label className="field"><span>Source text</span><textarea rows={5} value={text} aria-label="Source text" placeholder="Paste or type your input…" maxLength={tool.maxBytes} disabled={locked} onChange={event => { generation.current++; setText(event.target.value); resetOutput(); }}/></label>}
-        {tool.input === "text" && tool.formats && <button className="button button-outline action-small" type="button" disabled={locked} onClick={() => fileInput.current?.click()}><FileUp size={16}/> Open a local file</button>}
+        {tool.input === "text" && tool.formats && <><button className="button button-outline action-small" type="button" disabled={locked} onClick={() => fileInput.current?.click()}><FileUp size={16}/> Open a local file</button><small className="muted">File formats: {formatSpec.label}</small></>}
         {tool.input === "file" && <div className="tool-drop" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void addFiles(event.dataTransfer.files); }}>
           <FileUp size={25}/><button type="button" className="button button-outline" disabled={locked} onClick={() => fileInput.current?.click()}>{reading ? "Checking files…" : tool.multiple && files.length ? "Add more files" : tool.multiple ? "Choose files" : "Choose a file"}</button>
-          <small>{tool.formats?.join(", ") ?? "Any format"} · Up to {fileSize(tool.maxBytes)} each</small>
+          <small>{formatSpec.label} · {formatSpec.browserDependent && "Browser codec support varies · "}Up to {fileSize(tool.maxBytes)} each</small>
           {tool.multiple && <small role="status">{files.length} of {tool.maxFiles} selected · {fileSize(tool.maxInputBatchBytes ?? MAX_BATCH_BYTES)} total limit</small>}
         </div>}
         {files.length > 0 && <ol className="processor-files file-list">{files.map((file,index) => <li key={file.name+index}>

@@ -1,13 +1,10 @@
 import type { Format, Tool } from "./catalog";
 import {parseDelimitedRows,type CsvDelimiter} from "../engine/csv";
+import {regionalCsvTools} from "./file-format-spec";
+export {toolFileFormatSpec} from "./file-format-spec";
 
 export const MAX_FILE_BYTES = 25_000_000;
 export const MAX_BATCH_BYTES = 70_000_000;
-export const acceptFor = (formats?: Format[]) => formats?.map(format => ({
-  PDF: ".pdf", JPEG: ".jpg,.jpeg", PNG: ".png", WebP: ".webp", JSON: ".json", CSV: ".csv,.tsv,.psv", TEXT: ".txt,.md,.log,.jsonl,.yaml,.yml",
-  HTML: ".html,.htm", XLSX: ".xlsx", DOCX: ".docx", ZIP: ".zip", SRT: ".srt", VTT: ".vtt", AUDIO: "audio/*", VIDEO: "video/*",
-}[format])).join(",");
-
 export type FileInspection = {
   format: Format | null;
   label: string;
@@ -83,6 +80,11 @@ function detectCsv(text:string,partial:boolean,expected?:CsvDelimiter,allowHeade
   }
   return best;
 }
+function adtsFrameLength(bytes:Uint8Array,offset:number) {
+  if(offset+7>bytes.length || bytes[offset]!==0xff || (bytes[offset+1]&0xf6)!==0xf0 || ((bytes[offset+2]>>2)&0xf)>12)return 0;
+  const length=((bytes[offset+3]&3)<<11)|(bytes[offset+4]<<3)|(bytes[offset+5]>>5);
+  return length>((bytes[offset+1]&1)===1?7:9)?length:0;
+}
 export async function inspectFile(file: File): Promise<FileInspection> {
   if(!file.size)return failed("empty","Empty file");
   if(file.size>MAX_FILE_BYTES)return failed("oversize","Over "+fileSize(MAX_FILE_BYTES)+" file limit");
@@ -102,13 +104,28 @@ export async function inspectFile(file: File): Promise<FileInspection> {
     if(starts(0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1))
       return failed("unsupported",extension==="xls"?"Legacy Excel (XLS). Save as XLSX or UTF-8 CSV.":extension==="doc"?"Legacy Word (DOC). Save as DOCX.":"Legacy or encrypted Office file. Save an unencrypted XLSX or DOCX.");
     if(ascii(0,4)==="RIFF"&&ascii(8,12)==="WAVE")return found("AUDIO","WAV audio");
-    if(rough.startsWith("fLaC")||rough.startsWith("ID3")||((mime==="audio/mpeg"||extension==="mp3")&&prefix[0]===0xff&&(prefix[1]&0xe0)===0xe0))
-      return found("AUDIO","Audio");
+    if(rough.startsWith("fLaC"))return found("AUDIO","FLAC audio");
+    if(rough.startsWith("ID3"))return found("AUDIO","MP3 audio");
+    // ADTS AAC resembles MPEG audio at the sync word. Require two coherent
+    // frame headers and an AAC hint before selecting the browser AAC decoder.
+    if(extension==="aac"||mime==="audio/aac"||mime==="audio/aacp"){
+      const first=adtsFrameLength(prefix,0);
+      const second=first&&adtsFrameLength(prefix,first);
+      if(first&&second&&first+second<=file.size&&(prefix[2]&0xfc)===(prefix[first+2]&0xfc))
+        return found("AUDIO","AAC audio");
+    }
+    if((mime==="audio/mpeg"||extension==="mp3")&&prefix[0]===0xff&&(prefix[1]&0xe0)===0xe0)
+      return found("AUDIO","MP3 audio");
     if(rough.startsWith("OggS"))return rough.includes("theora")?found("VIDEO","Ogg video"):found("AUDIO","Ogg audio");
-    if(ascii(4,8)==="ftyp"&&prefix.length>=12)
+    if(ascii(4,8)==="ftyp"&&prefix.length>=12){
+      if(ascii(8,12)==="qt  ")return found("VIDEO","QuickTime video");
       return /^(m4a|aac)$/i.test(extension)||mime.startsWith("audio/")?found("AUDIO","MP4 audio"):found("VIDEO","MP4 video");
-    if(starts(0x1a,0x45,0xdf,0xa3)&&rough.includes("webm"))
-      return mime.startsWith("audio/")?found("AUDIO","WebM audio"):found("VIDEO","WebM video");
+    }
+    if(starts(0x1a,0x45,0xdf,0xa3)&&rough.includes("webm")){
+      // Positive codec markers take precedence over misleading OS MIME data.
+      const hasVideo = rough.includes("V_VP8") || rough.includes("V_VP9") || rough.includes("V_AV1");
+      return !hasVideo&&(mime.startsWith("audio/")||extension==="weba")?found("AUDIO","WebM audio"):found("VIDEO","WebM video");
+    }
     if(["pdf","png","jpg","jpeg","webp","xlsx","docx","zip"].includes(extension))
       return failed("invalid","Does not match a valid "+extensions[extension]+" file");
     if(["xls","doc","xlsm","docm"].includes(extension))
@@ -163,7 +180,6 @@ export async function detectFile(file: File): Promise<Format | null> {
 export function compatibleTools(list: Tool[], format: Format, bytes: number) {
   return list.filter(tool => tool.formats?.includes(format) && tool.maxBytes >= bytes);
 }
-const regionalCsvTools=new Set(["csv-append","csv-split","csv-delimiters","sales-analysis","lead-follow-up"]);
 export function supportsInspectedFile(tool:Tool, file:File, inspected:FileInspection){
   if(!inspected.format||file.size>tool.maxBytes||!tool.formats?.includes(inspected.format))return false;
   if(inspected.format!=="CSV"||inspected.delimiter===",")return true;

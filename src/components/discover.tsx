@@ -240,6 +240,7 @@ export function UniversalDrop() {
     {items.length === 0 ? <><div className="launch-copy"><span className="launch-label"><span/>{tools.length} tools</span>
       <div className="launch-heading"><h1 id="file-drop-title">Your everyday <span>digital toolkit.</span></h1><DropScene decoration="mobile"/></div>
       <p>Drop a file or paste something here to find the right tool.</p>
+      <p className="small">Try JPEG, PNG, WebP, PDF, CSV, XLSX, DOCX, MP4, WebM, MP3, or WAV. Audio and video decoding depends on your browser.</p>
       <div className="hero-actions"><button className="button button-primary" onClick={() => {restoreAllowed.current=false;fileInput.current?.click();}} disabled={busy||!ready}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
       <button className="button button-outline" type="button" disabled={busy||!ready} onClick={()=>void paste()}><Clipboard size={16}/>Paste</button></div>
       <Link className={"button button-outline "+tray.workbenchEntry} href="/workbench"><Workflow size={16} aria-hidden="true"/>Workbench</Link>

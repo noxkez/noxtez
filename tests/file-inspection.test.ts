@@ -43,3 +43,23 @@ test("distinguishes HTML code, malformed examples, unknown formats, limits and e
   assert.equal((await inspectFile(file("large.csv",new Uint8Array(MAX_FILE_BYTES+1)))).issue,"oversize");
   assert.match((await inspectFile(file("excel-utf16.csv",new Uint8Array([0xff,0xfe,0x61,0])))).label,/UTF-16.*UTF-8/);
 });
+test("routes MP3, FLAC, typed or untyped WebM audio, AAC and branded QuickTime without trusting an extension alone",async()=>{
+  const ebml=(codec:string)=>new Uint8Array([0x1a,0x45,0xdf,0xa3,...new TextEncoder().encode("webm "+codec)]);
+  const adts=Uint8Array.from([0xff,0xf1,0x50,0x80,0x01,0x3f,0xfc,1,2]);
+  const aac=new Uint8Array([...adts,...adts]);
+  const quicktime=new Uint8Array([0,0,0,20,...new TextEncoder().encode("ftypqt  "),0,0,0,0,0,0,0,0]);
+  const examples = [
+    [file("song.mp3","ID3"),"MP3 audio","audio-trim"],
+    [file("song.flac","fLaC"),"FLAC audio","audio-trim"],
+    [file("song.weba",ebml("A_OPUS")),"WebM audio","audio-trim"],
+    [file("clip.weba",ebml("V_VP9"),"audio/webm"),"WebM video","video-frame"],
+    [file("song.aac",aac),"AAC audio","audio-trim"],
+    [file("clip.mov",quicktime),"QuickTime video","video-frame"],
+  ] as const;
+  for(const [sample,label,route] of examples){
+    assert.equal((await inspectFile(sample)).label,label);
+    await validateFiles(getTool(route)!,[sample]);
+  }
+  assert.equal((await inspectFile(file("fake.aac",adts))).format,null);
+  assert.equal((await inspectFile(file("fake.mov","not a video","video/quicktime"))).format,null);
+});

@@ -1,4 +1,5 @@
 import { searchTools,toolPath,type Tool } from "./catalog";
+import {toolInputDescription} from "./file-format-spec";
 
 export type Recommendation = { id:string;title:string;description:string;url:string;guide:string;formats:string;output:string };
 export type TezReply = { source:"registry"|"unavailable"|"provider"; text:string; recommendations:Recommendation[] };
@@ -8,10 +9,9 @@ const follow = /^(?:and |ok[,.]?\s*)?(?:how (?:do|can|should) (?:i|you) (?:do|us
 const comparisons = /\b(?:compare|difference between|versus|vs\.?)\b/iu;
 const connector = /\b(?:and then|then|followed by|after that)\b/iu;
 const pair = /\b(json|csv|png|webp|jpe?g)\s+(?:to|into)\s+(json|csv|png|webp|jpe?g)\b/iu;
-const formatLabel = (tool:Tool) => tool.formats?.join(", ") ?? (tool.input === "file" ? "Any file" : tool.input === "text" ? "Text" : "Settings");
 const recommendation = (tool:Tool):Recommendation => ({
   id:tool.id,title:tool.title,description:tool.description,url:toolPath(tool.id),guide:tool.guide,
-  formats:formatLabel(tool),output:tool.output ?? "Text or result table"
+  formats:toolInputDescription(tool),output:tool.output ?? "Text or result table"
 });
 function match(query:string,list:Tool[]) {
   const exact=list.find(t=>t.title.toLowerCase()===query.trim().toLowerCase());
@@ -58,7 +58,7 @@ export function toolReply(query:string,list:Tool[],previousUser = ""):TezReply|n
   }
   const text = found.map((tool,index) =>
     (found.length > 1 ? (index + 1) + ". " : "") + "**" + tool.title + "**\n\n" + tool.guide +
-    "\n\nInput: " + formatLabel(tool) + " · Output: " + (tool.output ?? "Text or result table") +
+    "\n\nInput: " + toolInputDescription(tool) + " · Output: " + (tool.output ?? "Text or result table") +
     (tool.input === "file" ? " · " + (tool.maxBytes / 1_000_000) + " MB per file" : "")
   ).join("\n\n");
   return { source:"registry",text:text + (pieces.length > found.length ? "\n\nOne or more requested steps have no verified match in the catalog." : ""),recommendations:found.map(recommendation) };

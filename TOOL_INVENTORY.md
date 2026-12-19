@@ -7,7 +7,7 @@ This file lists each registered tool once. The public directory filters entries 
 | PDF & Documents | 28 |
 | Images & Design | 20 |
 | Design & Colors | 6 |
-| Audio & Video | 17 |
+| Audio & Video | 16 |
 | Developer & Code | 49 |
 | Data & Spreadsheets | 66 |
 | Text & Writing | 30 |
@@ -21,7 +21,7 @@ This file lists each registered tool once. The public directory filters entries 
 | Statistics | 115 |
 | Maps & GeoJSON | 89 |
 | Barcodes | 100 |
-| **Total** | **1027** |
+| **Total** | **1026** |
 
 ## PDF & Documents
 
@@ -101,7 +101,6 @@ This file lists each registered tool once. The public directory filters entries 
 | Extract Audio from Video | `/tools/video-extract-audio` |
 | Mute Video | `/tools/video-mute` |
 | Normalize Audio | `/tools/audio-normalize` |
-| Regional Voice Preview | `/tools/regional-voice` |
 | Resize Video | `/tools/video-resize` |
 | Reverse Audio | `/tools/audio-reverse` |
 | Stereo to Mono | `/tools/audio-mono` |

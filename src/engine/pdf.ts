@@ -3,6 +3,20 @@ import { numeric,outputFile, type ToolRequest, type ToolOutput } from "./types";
 import { inspectRaster } from "./raster";
 
 const pdfBlob = async (doc: PDFDocument) => new Blob([new Uint8Array(await doc.save())], { type: "application/pdf" });
+async function webpPdfImage(doc: PDFDocument, file: File) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    // A4 output does not need a full-resolution intermediate PNG.
+    const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+    const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas is unavailable.");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const png = await canvas.convertToBlob({ type: "image/png" });
+    return await doc.embedPng(await png.arrayBuffer());
+  } finally { bitmap.close(); }
+}
 async function openPdf(file: File) {
   let doc: PDFDocument;
   try { doc = await PDFDocument.load(await file.arrayBuffer(), { throwOnInvalidObject: true, updateMetadata: false }); }
@@ -48,9 +62,14 @@ export async function runPdf({ id, files, values }: ToolRequest): Promise<ToolOu
     const doc = await PDFDocument.create();
     for (const file of files) {
       const info = await inspectRaster(file);
-      const buffer = await file.arrayBuffer();
       let image: PDFImage;
-      try { image = info.format === "PNG" ? await doc.embedPng(buffer) : await doc.embedJpg(buffer); }
+      try {
+        if (info.format === "WebP") image = await webpPdfImage(doc, file);
+        else {
+          const buffer = await file.arrayBuffer();
+          image = info.format === "PNG" ? await doc.embedPng(buffer) : await doc.embedJpg(buffer);
+        }
+      }
       catch { throw new Error("Unable to decode " + file.name + "."); }
       const page = doc.addPage([595.28,841.89]);
       const { width, height } = image.scaleToFit(547.28,793.89);

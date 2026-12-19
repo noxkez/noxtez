@@ -1,3 +1,4 @@
+import {toolFileFormatSpec} from "./file-format-spec";
 import {workflowTools} from "./directory/workflows";
 import {videoTools} from "./directory/video";
 import { studioTools } from "./directory/studio";
@@ -40,7 +41,7 @@ const field = (key: string, label: string, value: string): InputField => ({ key,
 export type Format = "PDF" | "PNG" | "JPEG" | "WebP" | "CSV" | "JSON" | "TEXT" | "HTML" | "XLSX" | "DOCX" | "ZIP" | "AUDIO" | "VIDEO" | "SRT" | "VTT";
 export type Definition = {
   id: string; title: string; category: CategoryId; description: string; keywords: string;
-  guide: string; studio?:"video-clip"|"video-compress"|"video-inspection"|"video-extract-audio"|"lead-follow-up"|"ai-usage-log"|"recall"|"regional-text"|"sales-analysis"|"prompt-output-eval"|"subtitle-studio"|"invoice-review"|"career"|"regional-voice"|"office"|"csv-delimiters"|"csv-reshape"|"csv-schema"|"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
+  guide: string; studio?:"video-clip"|"video-compress"|"video-inspection"|"video-extract-audio"|"lead-follow-up"|"ai-usage-log"|"recall"|"regional-text"|"sales-analysis"|"prompt-output-eval"|"subtitle-studio"|"invoice-review"|"career"|"office"|"csv-delimiters"|"csv-reshape"|"csv-schema"|"csv-reconciliation"|"colors"|"photo"|"pdf"|"organize"|"files"|"media"|"advanced"|"code"|"life"|"games"; input?: "text" | "file"; formats?: Format[]; output?: string;
   fields?: InputField[]; icon?: string; sample?: string; multiple?: boolean; maxFiles?: number; maxInputBytes?: number; maxInputBatchBytes?: number;
 };
 const definitions: Definition[] = [
@@ -56,7 +57,7 @@ const definitions: Definition[] = [
   { id: "pdf-rotate", title: "Rotate PDF", category: "pdf", icon: "file", description: "Rotate selected pages in a PDF.", keywords: "turn orientation pdf sideways", guide: "Select a PDF, set the rotation, and enter a page selection such as 2,4-6. Blank selects all pages.", input: "file", formats: ["PDF"], output: "PDF", fields: [field("pages","Page selection",""), choice("angle","Clockwise rotation",["90","180","270"])] },
   { id: "pdf-reorder", title: "Reorder PDF Pages", category: "pdf", icon: "file", description: "Rearrange or omit PDF pages in a specified order.", keywords: "rearrange delete remove move pdf pages", guide: "Enter the pages in the order you want to keep them, such as 3,1,2. Omitted pages are removed.", input: "file", formats: ["PDF"], output: "PDF", fields: [field("pages","Page order","")] },
   { id: "pdf-info", title: "PDF Inspector", category: "pdf", icon: "file", description: "Read PDF page counts and embedded metadata.", keywords: "pdf page counter inspect properties author creator metadata", guide: "Select a PDF to see its page count and any embedded title, author, subject and creator fields.", input: "file", formats: ["PDF"], output: "JSON" },
-  { id: "image-to-pdf", title: "Images to PDF", category: "pdf", icon: "image", description: "Convert PNG and JPEG files into a single PDF.", keywords: "photo jpg png image to convert pdf", guide: "Select and order your images. Each image becomes one page fitted to an A4-sized sheet.", input: "file", formats: ["PNG","JPEG"], output: "PDF", multiple: true, maxFiles: 8 },
+  { id: "image-to-pdf", title: "Images to PDF", category: "pdf", icon: "image", description: "Convert PNG, JPEG and WebP images into a single PDF.", keywords: "photo jpg jpeg png webp image to convert pdf", guide: "Select and order your images. Each becomes one A4 page. For WebP, only the first frame is used, and large images are scaled to fit within 2,400 pixels per side.", input: "file", formats: ["PNG","JPEG","WebP"], output: "PDF", multiple: true, maxFiles: 8 },
   { id: "image-convert", title: "Image Converter", category: "image", icon: "image", description: "Convert between PNG, JPEG and WebP in batches.", keywords: "jpg jpeg png webp convert conversion picture batch", guide: "Select up to eight images and choose the output format. JPEG fills transparent pixels with white. Output files contain the rendered image without original embedded metadata.", input: "file", formats: ["PNG","JPEG","WebP"], output: "PNG / JPEG / WebP", fields: [choice("format","Output format",["PNG","JPEG","WebP"])], multiple: true, maxFiles: 8 },
   { id: "image-resize", title: "Image Resizer", category: "image", icon: "image", description: "Set an exact width or height while preserving aspect ratio.", keywords: "dimension size resolution pixels resize image photo smaller", guide: "Choose which edge to resize and enter its length in pixels. The other edge scales proportionally. Output is PNG.", input: "file", formats: ["PNG","JPEG","WebP"], output: "PNG", fields: [number("pixels","Target pixels (1–4096)","800"), choice("edge","Edge",["Width","Height"])] },
   { id: "image-rotate", title: "Image Rotator", category: "image", icon: "image", description: "Rotate a PNG, JPEG or WebP image and save it as PNG.", keywords: "rotate turn orientation photo picture clockwise", guide: "Choose an image and a clockwise rotation. The output canvas follows the new image dimensions.", input: "file", formats: ["PNG","JPEG","WebP"], output: "PNG", fields: [choice("angle","Clockwise rotation",["90","180","270"])] },
@@ -112,6 +113,14 @@ export const toolPath = (id: string) => "/tools/" + id;
 const byId=new Map(tools.map(t=>[t.id,t]));
 export const getTool = (id: string) => byId.get(id);
 export const getCategory = (id: string) => categories.find(category => category.id === id);
+const fileAliases = new WeakMap<Tool, string>();
+function searchableFileAliases(tool: Tool) {
+  const cached = fileAliases.get(tool);
+  if (cached !== undefined) return cached;
+  const aliases = (toolFileFormatSpec(tool).accept ?? "").split(",").filter(value => value.startsWith(".")).map(value => value.slice(1)).join(" ");
+  fileAliases.set(tool, aliases);
+  return aliases;
+}
 export function searchTools(query: string, list = tools, limit = 30) {
   const words = query.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   const stop = new Set(["i","want","need","a","the","can","to","into","how","do","my","for","please","with","of","you","in","is","an","noxtez","tool","tools","it","which","what","does","use","me"]);
@@ -120,7 +129,7 @@ export function searchTools(query: string, list = tools, limit = 30) {
   const exact = words.join(" ");
   const scored = list.map(tool => {
     const title = tool.title.toLowerCase();
-    const aliases = tool.id+" "+tool.keywords.toLowerCase() + " " + (tool.formats ?? []).join(" ").toLowerCase();
+    const aliases = tool.id+" "+tool.keywords.toLowerCase() + " " + (tool.formats ?? []).join(" ").toLowerCase() + " " + searchableFileAliases(tool);
     const indexed = (title + " " + aliases + " " + tool.description.toLowerCase()).match(/[a-z0-9]+/g) ?? [];
     const matches = tokens.filter(token => indexed.some(word => word === token || (token.length > 2 && (word.startsWith(token) || token === word + "s"))));
     const score = matches.reduce((sum, token) => sum + (title.includes(token) ? 7 : aliases.includes(token) ? 4 : 1), 0);
