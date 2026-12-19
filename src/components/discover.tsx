@@ -3,7 +3,7 @@ import { DropScene } from "./drop-scene";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, Trash2, UploadCloud } from "lucide-react";
+import { ChevronRight, Clipboard,Clock3, FileUp, HardDrive, Search, ShieldCheck, Star, Trash2, UploadCloud, Workflow } from "lucide-react";
 import { useEffect,useMemo,useId,useRef, useState } from "react";
 import { navigationCategories, orderToolsForNavigation, getCategory, searchTools, toolPath, type Tool } from "@/lib/catalog";
 import { inspectFile, fileSize, MAX_BATCH_BYTES, stageFiles, supportsInspectedFile, type FileInspection } from "@/lib/files";
@@ -14,6 +14,7 @@ import { ToolCard } from "./tool-card";
 import tray from "./drop-tray.module.css";
 import { TrayFilePreview, trayFileDetails } from "./tray-file-preview";
 
+const workbenchFormats = new Set(["CSV", "JSON", "PDF", "PNG", "JPEG", "WebP"]);
 type Dropped = { file: File; inspected: FileInspection };
 const requireTwo = new Set(["pdf-merge","csv-append"]);
 const priority = ["csv-studio","csv-delimiters","csv-append","xlsx-to-csv","docx-text-extractor","html-format","pdf-editor","pdf-reader","pdf-merge","photo-editor","image-convert","audio-trim","video-clip","video-frame","zip-extract"];
@@ -109,6 +110,7 @@ export function UniversalDrop() {
       <p>Drop a file or paste something here to find the right tool.</p>
       <div className="hero-actions"><button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={busy}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
       <button className="button button-outline" type="button" disabled={busy} onClick={()=>void paste()}><Clipboard size={16}/>Paste</button></div>
+      <Link className={"button button-outline "+tray.workbenchEntry} href="/workbench"><Workflow size={16} aria-hidden="true"/>Workbench</Link>
       <small><ShieldCheck size={15}/> Your files stay on this device</small>
     </div><DropScene/></> : <div className={"drop-filled "+tray.shell}>
       <div className={tray.layout}>
@@ -139,6 +141,11 @@ export function UniversalDrop() {
             const matches=perFile[index];
             return <div className={"drop-file-tools "+tray.suggestions} role="group" aria-label={"Tools for "+item.file.name} key={item.file.name+"-"+index}>
               {items.length>1&&<h4>{item.file.name}</h4>}
+              {item.inspected.format&&!item.inspected.issue&&workbenchFormats.has(item.inspected.format)&&<button type="button" className={"button match-action "+tray.action+" tone-green"} aria-label="Open in Workbench" onClick={()=>{stageFiles("file-workbench",[item.file]);router.push("/workbench");}}>
+                <span className={tray.actionIcon} aria-hidden="true"><Workflow size={19}/></span>
+                <span className={tray.actionCopy}><strong>Open in Workbench</strong><span>Inspect, chain fixes, and export on this device.</span></span>
+                <ChevronRight className={tray.actionArrow} size={16} aria-hidden="true"/>
+              </button>}
               {matches.length>0?<div className="drop-matches">{matches.map(tool=>action(tool,[item.file],tool.title,tool.id,"file-"+index))}</div>:<p className={tray.noTools}>{noTools(item)}</p>}
             </div>;
           })}

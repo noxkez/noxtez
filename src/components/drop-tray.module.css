@@ -104,3 +104,5 @@ ul.files small { font-size:.875rem; line-height:1.4; color:var(--muted); white-s
 @media (prefers-reduced-motion: reduce) {
   .layout * { transition:none; animation:none; }
 }
+
+.workbenchEntry { margin-top: 8px; min-height: 44px; }
