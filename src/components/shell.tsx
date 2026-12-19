@@ -5,7 +5,7 @@ import { ProfileSettings } from "./profile";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname,useRouter } from "next/navigation";
-import { Clock,Settings2,Grid2X2, House, Menu, MessagesSquare, Moon, PanelLeftClose, PanelLeftOpen, Search, Sparkles, Star, Sun, Monitor, X } from "lucide-react";
+import { Clock,Settings2,Grid2X2, House, Menu, MessagesSquare, Moon, PanelLeftClose, PanelLeftOpen, Search, Sparkles, Star, Sun, Monitor, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { navigationCategories, searchTools, toolPath,tools as registry } from "@/lib/catalog";
 import { Mark, ToolIcon } from "./icons";
@@ -85,6 +85,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
       </div>
       <div className="nav-group nav-categories">
         <span className="nav-label">{t.categories}</span>
+        <Link className={"nav-link nav-green " + (path === "/workbench" ? "selected" : "")} href="/workbench" title="Workbench" aria-current={path === "/workbench" ? "page" : undefined}><Workflow size={17} aria-hidden="true"/><span>Workbench</span></Link>
         {navigationCategories.filter(category => tools.some(tool => tool.category === category.id)).map(category => <Link prefetch={false} className={"nav-link nav-"+category.color+" " + (path === "/categories/" + category.id ? "selected" : "")} key={category.id} href={"/categories/" + category.id} title={category.name} aria-current={path === "/categories/" + category.id ? "page" : undefined}><ToolIcon name={category.icon} size={17}/><span>{category.name}</span><small className="nav-count">{tools.filter(t=>t.category===category.id).length}</small></Link>)}
       </div>
 

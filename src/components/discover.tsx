@@ -191,7 +191,12 @@ export function ToolDirectory({ initial = "" }: { initial?: string }) {
 
 export function CategoryGrid() {
   const tools = useCatalog();
-  return <div className="category-grid">{navigationCategories.map(category => {
+  return <div className="category-grid">
+    <Link className="category-card category-workbench" href="/workbench">
+      <span className="tool-icon tone-green"><Workflow size={19} aria-hidden="true"/></span>
+      <span><b>Workbench</b><small>Inspect, fix, and export files</small></span>
+    </Link>
+    {navigationCategories.map(category => {
     const count = tools.filter(tool => tool.category === category.id).length;
     if (!count) return null;
     return <Link prefetch={false} className="category-card" href={"/categories/" + category.id} key={category.id}><span className={"tool-icon tone-" + category.color}><ToolIcon name={category.icon} size={19}/></span><span><b>{category.name}</b><small>{count} {count === 1 ? "tool" : "tools"}</small></span></Link>;

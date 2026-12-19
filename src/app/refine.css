@@ -583,6 +583,9 @@ body .tool-home-stage > .home-file-region { display:grid; min-width:0; gap:8px; 
   body .tool-home-stage .launchpad .launch-copy small { justify-content:flex-start; margin-top:11px; font-size:12px; }
 }
 
+/* Workbench has its own row, so the existing category cards retain their order and columns. */
+.category-grid > .category-workbench { grid-column: 1 / -1; }
+
 /* The phone catalog follows the sponsor stack; desktop keeps its left-column catalog. */
 body .tool-home-stage .home-mobile-categories { display:none; }
 @media (max-width:640px) {
@@ -602,6 +605,9 @@ body .tool-home-stage .home-mobile-categories { display:none; }
     border-radius:11px; text-align:left;
   }
   body .home-mobile-categories .category-card > span:last-child { display:contents; }
+  body .home-mobile-categories .category-card.category-workbench { grid-template-rows:auto; min-height:56px; }
+  body .home-mobile-categories .category-card.category-workbench > span:last-child { display:grid; }
+  body .home-mobile-categories .category-card.category-workbench small { margin:2px 0 0; justify-self:start; text-align:left; }
   body .home-mobile-categories .category-card .tool-icon { width:30px; height:30px; border-radius:8px; }
   body .home-mobile-categories .category-card .tool-icon svg { width:16px; height:16px; }
   body .home-mobile-categories .category-card b {
