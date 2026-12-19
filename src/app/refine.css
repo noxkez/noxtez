@@ -653,7 +653,7 @@ body .support-dialog { width:min(580px,calc(100% - 20px)); max-height:calc(100dv
 .support-widget { display:block; width:100%; height:clamp(320px,62dvh,610px); border:1px solid var(--line); border-radius:10px; background:white; }
 .support-fallback { justify-self:start; min-height:44px; }
 .support-note { font-size:13px; }
-.support-note summary { cursor:pointer; font-weight:650; }
+.support-note h3 { font-size:15px; font-weight:650; }
 .support-note p { margin-block:8px; }
 @media (max-width:640px) {
   .home-drop-support-actions .home-coffee-trigger { font-size:14px; min-height:48px; }
@@ -675,3 +675,5 @@ body .support-dialog { width:min(580px,calc(100% - 20px)); max-height:calc(100dv
   .topbar .mobile-brand { font-size:19px; }
   .topbar .top-actions { gap:3px; }
 }
+
+.coffee-brand-logo { display:block; flex:none; object-fit:contain; }

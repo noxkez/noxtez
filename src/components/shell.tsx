@@ -6,11 +6,12 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname,useRouter } from "next/navigation";
 import { Clock,Coffee,Settings2,Grid2X2, House, Menu, MessagesSquare, Moon, PanelLeftClose, PanelLeftOpen, Search, Sparkles, Star, Sun, Monitor, Workflow, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { navigationCategories, searchTools, toolPath,tools as registry } from "@/lib/catalog";
 import { Mark, ToolIcon } from "./icons";
 import { languages, normalizedUiLanguage, uiLanguageCookie, uiMessages, type UiLanguage } from "@/lib/ui-language";
 import { SupportContext, SupportDialog } from "./support-dialog";
+import { postponeSupportReminder, useSupportReminder } from "@/lib/support-reminder";
 
 const Tez = dynamic(() => import("./tez").then(module => module.Tez),{ loading: () => <p className="muted inset">Opening Tez…</p> });
 const mainNav = [
@@ -42,7 +43,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
   const menuButton = useRef<HTMLButtonElement>(null);
   const supportReturn = useRef<HTMLElement|null>(null);
   const menu = useRef<HTMLDialogElement>(null);
-  const openSupport = supportUrl ? () => {
+  const showSupport = useCallback((checkout:boolean) => {
     const dialog = supportDialog.current;
     if (!dialog || dialog.open) return;
     if (menu.current?.open) {
@@ -53,8 +54,12 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
       supportReturn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     dialog.showModal();
-    setSupportOpen(true);
-  } : undefined;
+    setSupportOpen(checkout);
+    if(checkout)postponeSupportReminder();
+  },[]);
+  const showReminder = useCallback(()=>showSupport(false),[showSupport]);
+  useSupportReminder(!!supportUrl,path,showReminder);
+  const openSupport = supportUrl ? () => showSupport(true) : undefined;
   const search = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -120,7 +125,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
       <Link className="wordmark mobile-brand" href="/" aria-label={brand + " home"}><Mark/><span>{brand}</span></Link>
       <div className="global-search-wrap"><button className="global-search" onClick={openSearch} aria-label={searchLabel}><Search size={18}/><span>{searchLabel}</span></button><kbd className="global-shortcut" aria-hidden="true">Ctrl K</kbd></div>
       <div className="top-actions">
-        {openSupport && <button className="button button-primary coffee-top" type="button" aria-label={t.coffee} title={t.coffee} onClick={openSupport}><Coffee size={19} aria-hidden="true"/><span>{t.coffee}</span></button>}
+        {openSupport && <button className="button button-primary coffee-top" type="button" aria-label={t.coffee} title={t.coffee} onClick={openSupport}><img className="coffee-brand-logo" src="/buy-me-a-coffee.svg" width={18} height={25} alt=""/><span>{t.coffee}</span></button>}
         {tezEnabled && <button className="ask-tez" aria-label="Ask Tez" onClick={() => {
           if (window.matchMedia("(max-width: 700px)").matches) router.push("/tez");
           else { setPanelOpen(true); panel.current?.showModal(); }
@@ -140,7 +145,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
     {tezEnabled && <dialog className="tez-drawer" ref={panel} onClose={() => setPanelOpen(false)} aria-label="Tez assistant" onClick={event => { if (event.target === panel.current) panel.current.close(); }}>
       <div className="tez-drawer-body"><header><Link href="/tez" className="button button-outline action-small" onClick={() => panel.current?.close()}>Open full page </Link><button className="icon-button" onClick={() => panel.current?.close()} aria-label="Close Tez"><X size={20}/></button></header>{panelOpen && <Tez compact/>}</div>
     </dialog>}
-    {supportUrl && <SupportDialog href={supportUrl} language={language} popup={supportDialog} active={supportOpen} dismiss={()=>{
+    {supportUrl && <SupportDialog href={supportUrl} language={language} popup={supportDialog} active={supportOpen} startCheckout={()=>setSupportOpen(true)} dismiss={()=>{
       setSupportOpen(false);
       if (supportReturn.current?.isConnected) supportReturn.current.focus({preventScroll:true});
       supportReturn.current = null;

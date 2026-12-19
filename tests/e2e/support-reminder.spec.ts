@@ -1,0 +1,101 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const tabKey="noxtez:coffee-next-in-tab:v1";
+const globalKey="noxtez:coffee-next-across-tabs:v1";
+const halfHour=30*60_000;
+const today=new Date();
+today.setUTCHours(12,0,0,0);
+const clockStart=Number(today);
+
+function panel(page:Page) {return page.getByRole("dialog",{name:"Support Noxtez"});}
+async function ready(page:Page) {
+  await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
+}
+async function due(page:Page){
+  await expect.poll(()=>page.evaluate(key=>Number(sessionStorage.getItem(key)),tabKey)).toBeGreaterThan(0);
+  return page.evaluate(key=>Number(sessionStorage.getItem(key)),tabKey);
+}
+async function advanceTo(page:Page,time:number){
+  const now=await page.evaluate(()=>Date.now());
+  await page.clock.fastForward(Math.max(0,time-now));
+}
+
+test("shows the full native panel after one minute, then no sooner than thirty minutes after it showed",async({page})=>{
+  const requests:string[]=[];
+  await page.route("https://buymeacoffee.com/**",route=>{
+    requests.push(route.request().url());
+    return route.fulfill({contentType:"text/html",body:"<p>Mock official checkout</p>"});
+  });
+  await page.clock.install({time:clockStart});
+  await page.clock.pauseAt(clockStart+5_000);
+  await page.goto("/");
+  await ready(page);
+  const first=await due(page);
+  expect(first-await page.evaluate(()=>Date.now())).toBe(60_000);
+  await advanceTo(page,first-1000);
+  await expect(panel(page)).not.toBeVisible();
+  expect(requests).toEqual([]);
+  await advanceTo(page,first);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByText(/Thank you for believing/)).toBeVisible();
+  await expect(page.locator('iframe[title="Buy Me a Coffee"]')).toHaveCount(0);
+  expect(requests).toEqual([]);
+  await panel(page).getByRole("button",{name:"Maybe later"}).click();
+  await expect(panel(page)).not.toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await page.locator("body").click({position:{x:5,y:400}});
+  const second=await due(page);
+  expect(second-first).toBe(halfHour);
+  await advanceTo(page,second-1000);
+  await expect(panel(page)).not.toBeVisible();
+  await advanceTo(page,second);
+  await expect(panel(page)).toBeVisible();
+  await panel(page).getByRole("button",{name:"Open official checkout"}).click();
+  await expect(panel(page).locator("iframe").contentFrame().getByText("Mock official checkout")).toBeVisible();
+  expect(requests).toHaveLength(1);
+});
+
+test("retains the deadline across refresh and defers on editors and Home with a file",async({page})=>{
+  await page.clock.install({time:clockStart});
+  await page.clock.pauseAt(clockStart+5_000);
+  await page.goto("/workbench");
+  await ready(page);
+  const first=await due(page);
+  await advanceTo(page,first+10_000);
+  await expect(panel(page)).not.toBeVisible();
+  await page.reload();
+  await ready(page);
+  expect(await due(page)).toBe(first);
+  await page.goto("/");
+  await ready(page);
+  await page.getByLabel("Choose files",{exact:true}).setInputFiles({name:"idle.csv",mimeType:"text/csv",buffer:Buffer.from("a,b\n1,2")});
+  await expect(page.getByText("idle.csv",{exact:true})).toBeVisible();
+  await advanceTo(page,first+90_000);
+  await expect(panel(page)).not.toBeVisible();
+  await page.getByRole("button",{name:"Clear tray",exact:true}).click();
+  await expect(page.getByText("idle.csv",{exact:true})).toHaveCount(0);
+  await advanceTo(page,first+150_000);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).locator("iframe")).toHaveCount(0);
+});
+
+test("shared cooldown suppresses the prompt and malformed storage fails quiet",async({page})=>{
+  await page.clock.install({time:clockStart});
+  await page.clock.pauseAt(clockStart+5_000);
+  await page.goto("/");
+  await ready(page);
+  const first=await due(page);
+  const reserved=await page.evaluate(([key,interval])=>{
+    const next=Date.now()+Number(interval);
+    localStorage.setItem(String(key),String(next));
+    return next;
+  },[globalKey,halfHour] as const);
+  await advanceTo(page,first);
+  await expect(panel(page)).not.toBeVisible();
+  await advanceTo(page,reserved-1000);
+  await expect(panel(page)).not.toBeVisible();
+  await page.evaluate(key=>localStorage.setItem(key,"invalid value"),globalKey);
+  await advanceTo(page,reserved+halfHour);
+  await expect(panel(page)).not.toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button",{name:"Buy me a coffee"})).toBeVisible();
+});

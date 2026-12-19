@@ -30,6 +30,7 @@ for (const [layout, viewport] of Object.entries(layouts)) {
     await expect(top).toBeVisible();
     expect((await home.boundingBox())!.height).toBeGreaterThanOrEqual(48);
     expect((await top.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(top.locator("img")).toHaveAttribute("src","/buy-me-a-coffee.svg");
     const overflow = await page.getByRole("banner").evaluate(bar => bar.scrollWidth - bar.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
     await expect(page.locator('iframe[title="Buy Me a Coffee"]')).toHaveCount(0);
@@ -54,7 +55,7 @@ for (const [layout, viewport] of Object.entries(layouts)) {
 
     const popup = page.getByRole("dialog",{name:"Support Noxtez"});
     const iframe = popup.locator('iframe[title="Buy Me a Coffee"]');
-    const close = popup.getByRole("button",{name:"Close",exact:true});
+    const close = popup.getByRole("button",{name:"Maybe later",exact:true});
     await expect(popup).toBeVisible();
     await expect(iframe).toHaveAttribute("referrerpolicy","no-referrer");
     await expect(iframe).toHaveAttribute("sandbox","allow-scripts allow-forms allow-same-origin");
@@ -64,7 +65,7 @@ for (const [layout, viewport] of Object.entries(layouts)) {
     expect(new URL(requests[0].url).pathname).toBe("/widget/page/noxkez");
     expect(requests[0].referrer).toBeUndefined();
     await expect(popup.getByRole("link",{name:"Continue to Buy Me a Coffee"})).toHaveAttribute("href","https://buymeacoffee.com/noxkez");
-    await popup.getByText("A note from the creator").click();
+    await expect(popup.getByRole("heading",{name:"A note from the creator"})).toBeVisible();
     await expect(popup.getByText(/Thank you so much for supporting me!/)).toBeVisible();
     await close.focus();
     await page.keyboard.press("Escape");
