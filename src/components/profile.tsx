@@ -3,8 +3,11 @@ import { useCallback,useEffect,useRef,useState,type FormEvent } from "react";
 import { Upload, UserRound, Settings2, X, Trash2 } from "lucide-react";
 import { avatarColors } from "@/lib/community-public";
 import { clearLocal } from "@/lib/local-files";
+import { clearPersistentToolDrafts } from "@/lib/persistent-tool-drafts";
+import { clearHomeTrayDraft } from "@/lib/home-tray-draft";
 import { clearWorkbenchLocalData } from "@/lib/workbench-copy";
 import { clearPersonal } from "@/lib/personal";
+import { clearTextDraft } from "@/lib/workspace-drafts";
 import { clearLocalProfilePhoto,saveLocalProfilePhoto,useLocalProfilePhoto } from "@/lib/profile-photo";
 import type { Profile } from "@/server/auth";
 import { Avatar } from "./avatar";
@@ -93,7 +96,7 @@ export function ProfileSettings() {
     <dialog className="action-dialog profile-dialog" ref={identity} onClose={() => { photoRequest.current++;setDraftPhoto(undefined);setError(""); setDraft({ username:"",display_name:"",bio:"",avatar:"violet" }); }} aria-labelledby="identity-title"><div className="panel-header"><h2 id="identity-title">{deleteOpen ? "Delete your identity" : settings ? "Data settings" : "Profile"}</h2><button className="icon-button" aria-label="Close profile" onClick={() => { identity.current?.close(); setError(""); }}><X size={18}/></button></div>
       {!deleteOpen && <div className="profile-tabs"><button aria-pressed={!settings} onClick={() => setSettings(false)}><UserRound size={16}/> Profile</button><button aria-pressed={settings} onClick={() => setSettings(true)}><Settings2 size={16}/> Data settings</button></div>}
 {settings ? <section className="stack-form"><h3>On this browser</h3><p className="muted">Clear saved tools, recent activity, preferences, your local profile picture and your active workspace. Your public community profile is managed separately.</p>
-{confirmClear ? <div className="processor-actions"><button className="button destructive" onClick={async () => { try{ await clearLocal(); await clearWorkbenchLocalData(); clearPersonal(); clearLocalProfilePhoto(); window.location.reload(); }catch{setError("Could not clear data in this browser.");} }}>Confirm clear</button><button className="button button-outline" onClick={() => setConfirmClear(false)}>Cancel</button></div> : <button className="button button-outline" onClick={() => setConfirmClear(true)}><Trash2 size={16}/> Clear browser data</button>}
+{confirmClear ? <div className="processor-actions"><button className="button destructive" onClick={async () => { try{ await clearLocal(); await clearWorkbenchLocalData(); await clearHomeTrayDraft(); await clearPersistentToolDrafts(); clearTextDraft(); clearPersonal(); clearLocalProfilePhoto(); window.location.reload(); }catch{setError("Could not clear data in this browser.");} }}>Confirm clear</button><button className="button button-outline" onClick={() => setConfirmClear(false)}>Cancel</button></div> : <button className="button button-outline" onClick={() => setConfirmClear(true)}><Trash2 size={16}/> Clear browser data</button>}
 {me && <><h3>Community account</h3><p>Remove your public profile, messages, reactions and blocks.</p><button className="button destructive" onClick={() => { setSettings(false);setDeleteOpen(true); }}>Delete account and posts</button></>}</section> :
 !overview || !overview.available ? <p className="inset" role="status">{error || (overview ? "Community profiles are offline." : "Loading profile…")}</p> : <form className="stack-form" onSubmit={submitIdentity}>
         {deleteOpen ? <><p>This removes your profile, messages, and reactions from the live community. Enter @{me?.username} without the @ to confirm.</p><label className="field"><span>Confirm username</span><input name="confirm_username" required autoComplete="off"/></label></> : <>

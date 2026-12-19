@@ -8,6 +8,7 @@ import { useEffect,useMemo,useId,useRef, useState } from "react";
 import { navigationCategories, orderToolsForNavigation, getCategory, searchTools, toolPath, type Tool } from "@/lib/catalog";
 import { inspectFile, fileSize, MAX_BATCH_BYTES, stageFiles, supportsInspectedFile, type FileInspection } from "@/lib/files";
 import { usePersonal } from "@/lib/personal";
+import { homeTrayMaxBytes,homeTrayMaxFiles,readHomeTrayDraft,replaceHomeTrayDraft,type HomeTrayDraft,type HomeTrayFile } from "@/lib/home-tray-draft";
 import { useCatalog } from "./catalog-context";
 import { ToolIcon } from "./icons";
 import { ToolCard } from "./tool-card";
@@ -15,7 +16,7 @@ import tray from "./drop-tray.module.css";
 import { TrayFilePreview, trayFileDetails } from "./tray-file-preview";
 
 const workbenchFormats = new Set(["CSV", "JSON", "PDF", "PNG", "JPEG", "WebP"]);
-type Dropped = { file: File; inspected: FileInspection };
+type Dropped = HomeTrayFile & { inspected: FileInspection };
 const requireTwo = new Set(["pdf-merge","csv-append"]);
 const priority = ["csv-studio","csv-delimiters","csv-append","xlsx-to-csv","docx-text-extractor","html-format","pdf-editor","pdf-reader","pdf-merge","photo-editor","image-convert","audio-trim","video-clip","video-frame","zip-extract"];
 const score=(tool:Tool)=>{const rank=priority.indexOf(tool.id);return rank<0?priority.length:rank;};
@@ -38,6 +39,14 @@ export function UniversalDrop() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [drag,setDrag] = useState(false);
   const [items,setItems] = useState<Dropped[]>([]);
+  const live = useRef<Dropped[]>([]);
+  const loading = useRef<Promise<void>|null>(null);
+  const locked = useRef(false);
+  const [ready,setReady] = useState(false);
+  const [saved,setSaved] = useState<HomeTrayDraft|null>(null);
+  const [status,setStatus] = useState("");
+  const isSaved=!!saved&&saved.files.length===items.length&&saved.files.every((item,i)=>item.id===items[i]?.id);
+  const canSave=items.length>0&&items.reduce((size,item)=>size+item.file.size,0)<=homeTrayMaxBytes;
   const [busy,setBusy] = useState(false);
   const [issue,setIssue] = useState("");
   const batchMatches=items.length>1?batchTools(tools,items):[];
@@ -46,6 +55,71 @@ export function UniversalDrop() {
   const canArchive=archive&&items.length>0&&items.length<=(archive.maxFiles??1)
     &&items.every(({file})=>file.size>0&&file.size<=archive.maxBytes)
     &&items.reduce((n,item)=>n+item.file.size,0)<=(archive.maxInputBatchBytes??MAX_BATCH_BYTES);
+  function show(next:Dropped[]){live.current=next;setItems(next);}
+  function initialize(){
+    if(!loading.current){
+      loading.current=(async()=>{
+        let timeout:number|undefined;
+        try{
+          const restore=async()=>{
+            const draft=await readHomeTrayDraft();
+            if(!draft)return null;
+            const inspected=await Promise.all(draft.files.map(async item=>({...item,inspected:await inspectFile(item.file)})));
+            return {draft,inspected};
+          };
+          // A silent/stalled store must not block Home or overwrite a later selection.
+          const recovered=await Promise.race([restore(),new Promise<null>(done=>{timeout=window.setTimeout(()=>done(null),2500);})]);
+          if(recovered){
+            setSaved(recovered.draft);
+            show(recovered.inspected);
+            setStatus("Restored the saved tray from this browser.");
+          }
+        }catch{/* A blocked store must not prevent use of the unsaved tray. */}
+        finally{window.clearTimeout(timeout);setReady(true);}
+      })();
+    }
+    return loading.current;
+  }
+  useEffect(()=>{void initialize();},[]);
+  function begin(){
+    if(locked.current)return false;
+    locked.current=true;setBusy(true);return true;
+  }
+  function finish(){locked.current=false;setBusy(false);}
+
+  async function changeSaved(next:HomeTrayFile[],revision:string|null){
+    const result=await replaceHomeTrayDraft(next,revision);
+    setSaved(result.draft);
+    if(!result.changed)setIssue("The saved tray changed in another tab. Review it here before trying again.");
+    return result.changed;
+  }
+  async function save(){
+    if(!ready||!canSave||!begin())return;
+    setIssue("");setStatus("");
+    try{
+      if(await changeSaved(live.current,saved?.revision??null))setStatus("Saved the current tray in this browser.");
+    }catch{setIssue("This browser could not save the tray. Make space or try a smaller set of files.");}
+    finally{finish();}
+  }
+  async function clear(forgetOnly=false){
+    if(!ready||!begin())return;
+    setIssue("");setStatus("");
+    try{
+      if(saved&&!await changeSaved([],saved.revision))return;
+      if(!forgetOnly)show([]);
+      setStatus(forgetOnly?"Saved tray forgotten.":"Tray cleared.");
+    }catch{setIssue("Could not remove the saved tray. Try again or clear this site's browser data.");}
+    finally{finish();}
+  }
+  async function remove(id:string){
+    if(!ready||!begin())return;
+    setIssue("");setStatus("");
+    try{
+      if(saved?.files.some(item=>item.id===id)&&!await changeSaved(saved.files.filter(item=>item.id!==id),saved.revision))return;
+      show(live.current.filter(item=>item.id!==id));
+    }catch{setIssue("Could not remove this file from the saved tray.");}
+    finally{finish();}
+  }
   function action(tool:Tool,files:File[],caption=tool.title,key=tool.id,group="batch"){
     const category=getCategory(tool.category);
     const descriptionId = trayId+"-"+group+"-"+key+"-description";
@@ -82,6 +156,7 @@ export function UniversalDrop() {
     window.addEventListener("paste",pasted);return ()=>window.removeEventListener("paste",pasted);
   });
   async function paste(){
+    if(locked.current)return;
     setIssue("");
     try{
       if(!navigator.clipboard.read)return handleText(await navigator.clipboard.readText());
@@ -95,23 +170,33 @@ export function UniversalDrop() {
     }catch{setIssue("Clipboard access is unavailable. Use Ctrl+V or Command+V, or choose a file.");}
   }
   async function add(files: FileList | File[]) {
-    const selected = Array.from(files);
-    setIssue(selected.length + items.length > 12 ? "The file tray holds up to 12 files." : "");
-    setBusy(true);
-    try {
-      const inspected = await Promise.all(selected.slice(0,12).map(async file=>({file,inspected:await inspectFile(file)})));
-      setItems(previous => [...previous,...inspected].slice(0,12));
-    } finally { setBusy(false); }
+    const selected=Array.from(files);
+    if(!selected.length||!begin())return;
+    setIssue("");setStatus("");
+    try{
+      await initialize();
+      const available=homeTrayMaxFiles-live.current.length;
+      if(selected.length>available)setIssue("The file tray holds up to 12 files.");
+      const inspected=await Promise.all(selected.slice(0,available).map(async file=>({id:crypto.randomUUID(),file,inspected:await inspectFile(file)})));
+      show([...live.current,...inspected]);
+    }catch{setIssue("Could not inspect the selected files.");}
+    finally{finish();}
   }
   return <section data-support-busy={drag||busy||items.length>0 ? "" : undefined} className={"launchpad " + (drag ? "is-dragging" : "")} onDragOver={event => { event.preventDefault(); setDrag(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDrag(false); }} onDrop={event => { event.preventDefault(); setDrag(false); void add(event.dataTransfer.files); }} aria-labelledby="file-drop-title">
     <input ref={fileInput} type="file" multiple hidden aria-label="Choose files" onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ""; }}/>
     {items.length === 0 ? <><div className="launch-copy"><span className="launch-label"><span/>{tools.length} tools</span>
       <h1 id="file-drop-title">Your everyday <span>digital toolkit.</span></h1>
       <p>Drop a file or paste something here to find the right tool.</p>
-      <div className="hero-actions"><button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={busy}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
-      <button className="button button-outline" type="button" disabled={busy} onClick={()=>void paste()}><Clipboard size={16}/>Paste</button></div>
+      <div className="hero-actions"><button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={busy||!ready}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
+      <button className="button button-outline" type="button" disabled={busy||!ready} onClick={()=>void paste()}><Clipboard size={16}/>Paste</button></div>
       <Link className={"button button-outline "+tray.workbenchEntry} href="/workbench"><Workflow size={16} aria-hidden="true"/>Workbench</Link>
       <small><ShieldCheck size={15}/> Your files stay on this device</small>
+      {saved&&ready&&<div className={tray.controls}>
+        <p role="status">A saved tray (with {saved.files.length} {saved.files.length===1?"file":"files"}) is still in this browser.</p>
+        <button className="button button-outline action-small" type="button" disabled={busy} onClick={()=>void clear(true)}>Forget saved tray</button>
+      </div>}
+      {status&&<p role="status" className={tray.privacy}>{status}</p>}
+      {issue&&<p role="alert" className="small danger">{issue}</p>}
     </div><DropScene/></> : <div className={"drop-filled "+tray.shell}>
       <div className={tray.layout}>
         <section className={tray.details} aria-label="File details">
@@ -121,16 +206,25 @@ export function UniversalDrop() {
           </div>
           {items.length===1&&<div className={tray.previewPlate}><TrayFilePreview file={items[0].file} inspected={items[0].inspected}/></div>}
           <ul className={"file-list "+tray.files} aria-label="Files in the tray">
-            {items.map(({file,inspected},index) => <li key={file.name + index}>
+            {items.map(({file,inspected},index) => <li key={items[index].id}>
               <span><b>{file.name}</b><small>{trayFileDetails(file,inspected)}</small></span>
-              <button className={tray.remove} type="button" aria-label={"Remove " + file.name} onClick={() => setItems(current=>current.filter((_,i) => index !== i))}><Trash2 size={21} aria-hidden="true"/></button>
+              <button className={tray.remove} type="button" aria-label={"Remove " + file.name} disabled={busy||!ready} onClick={()=>void remove(items[index].id)}><Trash2 size={21} aria-hidden="true"/></button>
             </li>)}
           </ul>
           <p className={tray.privacy}><ShieldCheck size={15} aria-hidden="true"/> Files stay on this device</p>
           <div className={tray.controls}>
-            <button className="button button-outline action-small" type="button" onClick={()=>{setItems([]);setIssue("");}} disabled={busy}>Clear tray</button>
+            <button className="button button-outline action-small" type="button" onClick={()=>void clear()} disabled={busy||!ready}>Clear tray</button>
             <button className="button button-outline action-small" type="button" onClick={()=>void paste()} disabled={busy}>Paste more</button>
           </div>
+          {ready&&<div>
+            <p className={tray.privacy}>{isSaved?"This tray is saved in this browser.":saved?"Tray changes aren’t saved. Refresh restores only the saved tray.":"Optional: save this tray to reopen it after refresh."}</p>
+            {!isSaved&&<button className="button button-outline action-small" type="button" disabled={busy||!canSave} onClick={()=>void save()}>{saved?"Update saved tray":"Save tray in this browser"}</button>}
+            {!canSave&&<p className={tray.privacy}>The browser copy is limited to 25 MB total.</p>}
+            {saved&&<button className="button button-outline action-small" type="button" disabled={busy} onClick={()=>void clear(true)}>Forget saved tray</button>}
+            <p className={tray.privacy}>No fixed expiry or upload. Clear tray or site data to remove the copy. Your browser may clear it to free space. Avoid saving on shared devices.</p>
+          </div>}
+          {status&&<p role="status" className={tray.privacy}>{status}</p>}
+          {issue&&<p role="alert" className="small danger">{issue}</p>}
         </section>
         <section className={tray.routes} aria-labelledby="tray-open-with">
           <div className={tray.routeHeader}><h3 id="tray-open-with">Open with</h3><p>Choose what to do with your {items.length===1?"file":"files"}.</p></div>
@@ -153,8 +247,6 @@ export function UniversalDrop() {
         </section>
       </div>
     </div>}
-    {issue && <p role="alert" className="small danger">{issue}</p>}
-
   </section>;
 }
 

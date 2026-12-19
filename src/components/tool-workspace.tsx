@@ -4,8 +4,10 @@ import { ArrowDown, ArrowUp, Clipboard, Download, FileUp, Play, Star, X } from "
 import { useEffect, useRef, useState } from "react";
 import type { Tool } from "@/lib/catalog";
 import { acceptFor, fileSize, takeFiles, validateFiles, MAX_BATCH_BYTES } from "@/lib/files";
-import {clearTextDraft,readTextDraft,restoreWorkspaceFiles,saveTextDraft,saveWorkspaceFiles} from "@/lib/workspace-drafts";
+import {clearTextDraft,readTextDraft,restoreWorkspaceFiles,saveWorkspaceFiles} from "@/lib/workspace-drafts";
 import {rememberFiles} from "@/lib/local-files";
+import {allowsGenericDraft,allowsGenericDraftText,genericDraftOptions} from "@/lib/tool-draft-policy";
+import {forgetPersistentToolDraft,readPersistentToolDraft,savePersistentToolDraft} from "@/lib/persistent-tool-drafts";
 import { recordRecent, toggleFavorite, usePersonal } from "@/lib/personal";
 import type { ToolOutput, ToolRequest } from "@/engine/types";
 
@@ -19,7 +21,26 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
   const [text,setText] = useState("");
   const [values,setValues] = useState(Object.fromEntries((tool.fields ?? []).map(field => [field.key,field.default])));
   const [keepDraft,setKeepDraft] = useState(false);
-  const [draftTooLarge,setDraftTooLarge] = useState(false);
+  const [draftNotice,setDraftNotice] = useState("");
+  const [draftPending,setDraftPending] = useState(false);
+  const draftRevision=useRef<string|null>(null);
+  const draftWrites=useRef(Promise.resolve());
+  const keepDraftRef=useRef(false);
+  const skipDraftEffect=useRef(false);
+  const draftVersion=useRef(0);
+  const initialFile=useRef<File[]>([]);
+  const draftKey=workflow?"workflow:"+workflow:tool.id;
+  const suppressKey="noxtez:tool-draft-suppressed:"+draftKey;
+  const allowsRecovery=allowsGenericDraft(tool);
+  function suppressed(){
+    try{return sessionStorage.getItem(suppressKey)==="1";}catch{return true;}
+  }
+  function suppress(value:boolean){
+    try {
+      if(value)sessionStorage.setItem(suppressKey,"1");
+      else sessionStorage.removeItem(suppressKey);
+    }catch{/* The current UI still respects the change. */}
+  }
   const [output,setOutput] = useState<ToolOutput | null>(null);
   const [error,setError] = useState("");
   const [status,setStatus] = useState("");
@@ -30,7 +51,8 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
   const queueFiles = useRef<File[]>([]);
   const fileQueue = useRef(Promise.resolve());
   const [reading,setReading] = useState(false);
-  const locked = reading || busy;
+  const [ready,setReady] = useState(false);
+  const locked = !ready || reading || busy || draftPending;
   const outputText = output?.text?.length ? output.text : output?.rows?.length ? output.rows.map(row => Object.values(row).join("\t")).join("\n") : output?.text;
 
   function cleanup() {
@@ -40,37 +62,151 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
     active.current = null;
   }
 
+  function setDraftEnabled(value:boolean) {
+    keepDraftRef.current=value;
+    setKeepDraft(value);
+  }
+  function inputForDraft(){
+    if(tool.input==="text"&&!allowsGenericDraftText(tool,text)){
+      throw new Error("This input looks like it contains credentials. These changes were not saved.");
+    }
+    return {text:tool.input==="text"?text:"",files:tool.input==="file"?files:[],values:genericDraftOptions(tool,values)};
+  }
+  function applyDraftOptions(stored:Record<string,string>) {
+    setValues({...Object.fromEntries((tool.fields??[]).map(field=>[field.key,field.default])),...genericDraftOptions(tool,stored)});
+  }
+
   useEffect(() => {
-    const draft=readTextDraft(tool.id);
-    if(draft){
-      setKeepDraft(true);
-      if(tool.input==="text" && draft.text.length<=tool.maxBytes)setText(draft.text);
-      setValues(Object.fromEntries((tool.fields??[]).map(field=>{
-        const value=draft.values[field.key];
-        return [field.key,typeof value==="string"&&value.length<=3000&&(!field.choices||field.choices.includes(value))?value:field.default];
-      })));
+    let cancelled=false;
+    const deadline=window.setTimeout(()=>{
+      cancelled=true;
+      setDraftNotice("Browser recovery did not finish. You can still open and use files normally.");
+      setReady(true);
+    },2000);
+    const next=takeFiles(tool.id);
+    if(next.length)initialFile.current=next;
+    const staged=initialFile.current;
+    async function restore(){
+      if(staged.length){
+        // A fresh Home handoff always wins, without silently replacing
+        // an already saved browser copy of a different file.
+        suppress(true);
+        setDraftNotice("Files opened from Home are not saved automatically. Refresh reopens your last kept browser copy, if one exists.");
+        void addFiles(staged);
+        return;
+      }
+      if(!allowsRecovery){clearTextDraft(tool.id);return;}
+      const wasSuppressed=suppressed();
+      try{
+          const saved=await readPersistentToolDraft(draftKey);
+          if(cancelled)return;
+          if(saved){
+            if(saved.files.length)await validateFiles(tool,saved.files);
+            if(cancelled)return;
+            if(tool.input==="text"&&!allowsGenericDraftText(tool,saved.text)){
+              await forgetPersistentToolDraft(draftKey,saved.revision);
+              if(!cancelled)setDraftNotice("A saved draft appeared to contain credentials and was not restored.");
+              return;
+            }
+            draftRevision.current=saved.revision;
+            skipDraftEffect.current=true;
+            queueFiles.current=tool.input==="file"?saved.files:[];
+            setFiles(queueFiles.current);
+            if(tool.input==="text"&&saved.text.length<=tool.maxBytes)setText(saved.text);
+            applyDraftOptions(saved.values);
+            setDraftEnabled(true);
+            setDraftNotice("Restored your browser copy. Run the tool again to regenerate its result.");
+            return;
+          }
+      }catch{
+        if(cancelled)return;
+        setDraftNotice("A saved browser copy could not be opened.");
+      }
+      if(!wasSuppressed) {
+        const legacy=readTextDraft(tool.id);
+        if(legacy){
+          if(tool.input==="text"&&legacy.text.length<=tool.maxBytes&&allowsGenericDraftText(tool,legacy.text))setText(legacy.text);
+          else if(tool.input==="text"&&!allowsGenericDraftText(tool,legacy.text))clearTextDraft(tool.id);
+          applyDraftOptions(legacy.values);
+        }
+        if(tool.input==="file"){
+          const previous=await restoreWorkspaceFiles(tool.id);
+          if(cancelled||!previous.length)return;
+          try{
+            await validateFiles(tool,previous);
+            if(cancelled)return;
+            queueFiles.current=previous;setFiles(previous);
+          }catch{/* An old copy may not match current file limits. */}
+        }
+      }
     }
-    const staged = takeFiles(tool.id);
-    if(staged.length)void addFiles(staged);
-    else if(tool.input==="file"&&!queueFiles.current.length){
-      let cancelled=false;
-      const current=generation.current;
-      void restoreWorkspaceFiles(tool.id).then(async draftFiles=>{
-        if(cancelled||current!==generation.current||!draftFiles.length)return;
-        try{
-          await validateFiles(tool,draftFiles);
-          if(cancelled||current!==generation.current)return;
-          queueFiles.current=draftFiles;setFiles(draftFiles);
-        }catch{/* Old files may no longer match the tool. */}
-      });
-      return ()=>{cancelled=true;cleanup();};
-    }
-    return cleanup;
-  },[tool.id]);
+    void restore().finally(()=>{
+      window.clearTimeout(deadline);
+      if(!cancelled)setReady(true);
+    });
+    return ()=>{cancelled=true;window.clearTimeout(deadline);++generation.current;cleanup();};
+  },[tool.id,draftKey]);
 
   useEffect(()=>{
-    if(keepDraft)setDraftTooLarge(!saveTextDraft(tool.id,{text,values}));
-  },[keepDraft,text,values,tool.id]);
+    if(!keepDraft||!ready||!draftRevision.current)return;
+    if(skipDraftEffect.current){skipDraftEffect.current=false;return;}
+    const version=++draftVersion.current;
+    let input:ReturnType<typeof inputForDraft>;
+    try{input=inputForDraft();}
+    catch(issue){setDraftNotice(issue instanceof Error?issue.message:"This input was not saved.");return;}
+    setDraftNotice("Saving the latest changes on this device…");
+    draftWrites.current=draftWrites.current.then(async()=>{
+      const revision=draftRevision.current;
+      if(!keepDraftRef.current||!revision||version!==draftVersion.current)return;
+      try{
+        draftRevision.current=await savePersistentToolDraft(draftKey,input,revision);
+        if(version===draftVersion.current)setDraftNotice("Browser copy saved on this device.");
+      }catch(issue){
+        // Fail closed: never retry a stale autosave as a new browser copy.
+        if(issue instanceof Error&&issue.message.includes("changed or was cleared")){
+          draftRevision.current=null;
+          setDraftEnabled(false);
+          suppress(true);
+          setDraftNotice(issue.message);
+        }else if(version===draftVersion.current){
+          setDraftNotice(issue instanceof Error?issue.message:"The browser could not save these changes.");
+        }
+      }
+    });
+  },[keepDraft,ready,text,files,values,draftKey]);
+
+  async function toggleDraft(enable:boolean){
+    if(draftPending)return;
+    setDraftPending(true);
+    setDraftNotice("");
+    if(!enable){keepDraftRef.current=false;++draftVersion.current;}
+    try{
+      await draftWrites.current;
+      if(enable){
+        const input=inputForDraft();
+        const existing=await readPersistentToolDraft(draftKey);
+        draftRevision.current=await savePersistentToolDraft(draftKey,input,existing?.revision??null);
+        clearTextDraft(tool.id);
+        if(tool.input==="file")await saveWorkspaceFiles(tool.id,[]);
+        suppress(false);
+        skipDraftEffect.current=true;
+        setDraftEnabled(true);
+        setDraftNotice("Browser copy saved on this device.");
+      }else{
+        const revision=draftRevision.current;
+        if(revision)await forgetPersistentToolDraft(draftKey,revision);
+        draftRevision.current=null;
+        suppress(true);
+        clearTextDraft(tool.id);
+        if(tool.input==="file")await saveWorkspaceFiles(tool.id,[]);
+        setDraftEnabled(false);
+        setDraftNotice("Browser copy removed. Your current inputs are still open.");
+      }
+    }catch(issue){
+      if(!enable)keepDraftRef.current=keepDraft;
+      setDraftNotice(issue instanceof Error?issue.message:"The browser could not update your saved draft.");
+    }finally{setDraftPending(false);}
+  }
 
   function resetOutput() { setError(""); setStatus(""); setOutput(null); }
   function addFiles(incoming: FileList | File[]) {
@@ -80,20 +216,23 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
     setReading(true);
     resetOutput();
     fileQueue.current = fileQueue.current.then(async () => {
+      if(current!==generation.current)return;
       try {
         await validateFiles(tool, selected);
+        if(current!==generation.current)return;
         if (tool.input === "text") {
           const value = new TextDecoder("utf-8",{fatal:true}).decode(await selected[0].arrayBuffer());
           if (current === generation.current) setText(value);
         } else {
           const next = tool.multiple ? [...queueFiles.current,...selected] : selected;
           if (tool.multiple) await validateFiles(tool,next);
-          await saveWorkspaceFiles(tool.id,next);
+          if (!keepDraftRef.current&&!suppressed()&&allowsRecovery) await saveWorkspaceFiles(tool.id,next);
+          if(current!==generation.current)return;
           queueFiles.current = next;
           setFiles(next);
         }
       } catch (issue) {
-        setError(issue instanceof Error ? issue.message : "Unable to read the selected files.");
+        if(current===generation.current)setError(issue instanceof Error ? issue.message : "Unable to read the selected files.");
       } finally {
         if (current === generation.current) setReading(false);
       }
@@ -105,7 +244,7 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
     [next[index],next[index+delta]] = [next[index+delta],next[index]];
     queueFiles.current = next;
     setFiles(next);
-    void saveWorkspaceFiles(tool.id,next);
+    if(!keepDraftRef.current&&!suppressed()&&allowsRecovery)void saveWorkspaceFiles(tool.id,next);
   }
   function start() {
     if (locked) return;
@@ -115,7 +254,7 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
       const finish = (issue?: string, result?: ToolOutput) => {
         cleanup(); setBusy(false);
         if (issue) setError(issue);
-        else if (result) { setOutput(result); setStatus("Processing complete."); recordRecent(tool.id);rememberFiles(files,tool.id); }
+        else if (result) { setOutput(result); setStatus("Processing complete."); recordRecent(tool.id);if(!suppressed()&&allowsRecovery)rememberFiles(files,tool.id); }
       };
       active.current = { worker, timer:setTimeout(() => finish("Processing timed out. Try a smaller input."),45_000) };
       worker.onmessage = ({ data }: MessageEvent<{ error?:string; output?:ToolOutput }>) => finish(data.error,data.output);
@@ -149,16 +288,15 @@ export function ToolWorkspace({ tool, workflow }: { tool:Tool; workflow?:"csv-cl
         {files.length > 0 && <ol className="processor-files file-list">{files.map((file,index) => <li key={file.name+index}>
           <span><b>{file.name}</b><small>{fileSize(file.size)}</small></span><div className="file-actions">
           {tool.multiple && <><button type="button" className="icon-button" aria-label={"Move " + file.name + " up"} disabled={locked || index === 0} onClick={() => reorder(index,-1)}><ArrowUp size={16}/></button><button type="button" className="icon-button" aria-label={"Move " + file.name + " down"} disabled={locked || index === files.length-1} onClick={() => reorder(index,1)}><ArrowDown size={16}/></button></>}
-          <button type="button" className="icon-button" aria-label={"Remove " + file.name} disabled={locked} onClick={() => { resetOutput(); queueFiles.current = files.filter((_,i) => i !== index); setFiles(queueFiles.current); void saveWorkspaceFiles(tool.id,queueFiles.current); }}><X size={16}/></button></div>
+          <button type="button" className="icon-button" aria-label={"Remove " + file.name} disabled={locked} onClick={() => { resetOutput(); queueFiles.current = files.filter((_,i) => i !== index); setFiles(queueFiles.current); if(!keepDraftRef.current&&!suppressed()&&allowsRecovery)void saveWorkspaceFiles(tool.id,queueFiles.current); }}><X size={16}/></button></div>
         </li>)}</ol>}
         {tool.fields && <div className="field-grid">{tool.fields.map(field => <label className={field.type==="json" ? "field full-row" : "field"} key={field.key}><span>{field.label}</span>
           {field.choices ? <select disabled={locked} value={values[field.key]} onChange={event => { setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}>{field.choices.map(choice => <option key={choice}>{choice}</option>)}</select> : field.type==="json" ? <textarea rows={3} maxLength={3000} value={values[field.key]} disabled={locked} onChange={event => { setValues({...values,[field.key]:event.target.value}); resetOutput(); }}/> : <input maxLength={3000} step="any" type={field.type} value={values[field.key]} disabled={locked} onChange={event => { setValues({ ...values,[field.key]:event.target.value }); resetOutput(); }}/>}
         </label>)}</div>}
-        {(tool.input==="text"||!!tool.fields?.length)&&<label className="visual-row"><span><input type="checkbox" checked={keepDraft} onChange={event=>{
-          const checked=event.target.checked; setKeepDraft(checked);
-          if(!checked){clearTextDraft(tool.id);setDraftTooLarge(false);}
-        }}/> Keep this draft in this tab</span><small>Input and options only. Don’t enable for passwords or other secrets.</small></label>}
-        {draftTooLarge&&<small role="status">This draft is too large or browser storage is unavailable. Your input won’t be kept on reload.</small>}
+        {allowsRecovery&&(!!tool.input||!!tool.fields?.length)&&<label className="visual-row"><span><input type="checkbox" checked={keepDraft} disabled={locked}
+          onChange={event=>void toggleDraft(event.currentTarget.checked)}/> Keep a browser copy for this tool</span>
+          <small>Files or text and supported options stay on this device until removed here or in Settings. Results, sensitive fields, and unsupported options aren’t saved. Don’t save secrets.</small></label>}
+        {draftNotice&&<small role="status">{draftNotice}</small>}
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="processor-actions"><button className="button button-primary" type="submit" disabled={locked}><Play size={16}/>{busy ? "Processing…" : "Run tool"}</button>{busy && <button className="button button-outline" type="button" onClick={() => { cleanup(); setBusy(false); setStatus("Processing stopped."); }}>Stop</button>}</div>
       </form>

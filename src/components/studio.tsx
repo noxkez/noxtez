@@ -6,7 +6,9 @@ import {FileUp} from "lucide-react";
 import {takeFiles,validateFiles,acceptFor,fileSize,MAX_BATCH_BYTES} from "@/lib/files";
 import {recordRecent} from "@/lib/personal";
 import {rememberFiles} from "@/lib/local-files";
-import {clearTextDraft,forgetWorkspaceFileDraft,readTextDraft,restoreWorkspaceFileDraft,saveTextDraft,saveWorkspaceFiles} from "@/lib/workspace-drafts";
+import {clearTextDraft,forgetWorkspaceFileDraft,readTextDraft,restoreWorkspaceFileDraft,saveWorkspaceFiles} from "@/lib/workspace-drafts";
+import {forgetPersistentToolDraft,readPersistentToolDraft,savePersistentToolDraft} from "@/lib/persistent-tool-drafts";
+import {bindPersistentStudioEdits} from "./studio/edit-draft";
 import type {EditorProps} from "./studio/common";
 const editors={
  "video-clip":dynamic<EditorProps>(()=>import("./studio/video-clip")),
@@ -43,11 +45,32 @@ export function Studio({tool}:{tool:Tool}){
   const [inlineConsent,setInlineConsent]=useState(false);
   const [recoveryBusy,setRecoveryBusy]=useState(false);
   const [recoveryIssue,setRecoveryIssue]=useState("");
+  const [deviceRevision,setDeviceRevision]=useState<string>();
+  const [deviceActive,setDeviceActive]=useState(false);
+  const [deviceReady,setDeviceReady]=useState(false);
+  const [deviceEditId,setDeviceEditId]=useState<string>();
+  const deviceEdits=useRef<ReturnType<typeof bindPersistentStudioEdits>|undefined>(undefined);
   const editDraftSupported=tool.studio==="photo"||tool.studio==="pdf"||tool.studio==="advanced";
   const [error,setError]=useState("");
   const [revision,restart]=useState(0);
   const picker=useRef<HTMLInputElement>(null);
   const token=useRef(0);
+  function enableDeviceEdits(revision:string,source:File[],text:string){
+    if(!editDraftSupported)return;
+    const binding=bindPersistentStudioEdits(tool.id,revision,source,text,error=>{
+      if(deviceEdits.current===binding)setRecoveryIssue(error instanceof Error?error.message:"Could not save edits on this device. Export your work.");
+    });
+    deviceEdits.current=binding;setDeviceEditId(binding.id);
+  }
+  async function closeDeviceEdits(){
+    const binding=deviceEdits.current;
+    if(!binding)return deviceRevision;
+    const latest=await binding.close();
+    if(deviceEdits.current===binding){
+      deviceEdits.current=undefined;setDeviceEditId(undefined);setDeviceRevision(latest);
+    }
+    return latest;
+  }
   async function add(selected:File[]){
     if(!selected.length)return;
     const request=++token.current;
@@ -56,10 +79,12 @@ export function Studio({tool}:{tool:Tool}){
     try{
       if(tool.input==="file")await validateFiles(tool,list);
       if(request!==token.current)return;
+      await closeDeviceEdits();
+      if(request!==token.current)return;
       const key=tool.input==="file"?await saveWorkspaceFiles(tool.id,list):undefined;
       if(request!==token.current)return;
       if(editDraftId)clearTextDraft(editDraftId);
-      setEditDraftId(editDraftSupported&&key?"studio:"+key:undefined);setRetainEdits(false);setInlineConsent(false);
+      setEditDraftId(editDraftSupported&&key?"studio:"+key:undefined);setRetainEdits(false);setInlineConsent(false);setDeviceActive(false);
       setFiles(list);restart(n=>n+1);setError("");
       if(tool.input==="file")rememberFiles(selected,tool.id);
     }catch(e){setError(e instanceof Error?e.message:"Unable to open file.");}
@@ -67,57 +92,86 @@ export function Studio({tool}:{tool:Tool}){
   useEffect(()=>{
     recordRecent(tool.id);
     const staged=takeFiles(tool.id);
-    if(staged.length){void add(staged);return;}
+    if(staged.length)void add(staged);
     if(tool.input!=="file")return;
     let cancelled=false;
     const current=token.current;
-    void restoreWorkspaceFileDraft(tool.id).then(async saved=>{
-      if(cancelled||current!==token.current||!saved?.files.length)return;
-      try{
-        await validateFiles(tool,saved.files);
-        if(!cancelled&&current===token.current){
-          const key=editDraftSupported&&saved.revision?"studio:"+saved.revision:undefined;
-          setEditDraftId(key);setRetainEdits(!!key&&!!readTextDraft(key));setInlineConsent(saved.consent==="tab");setFiles(saved.files);
-        }
-      }catch{/* Old files may no longer match this studio. */}
+    // Historic opt-ins retain their existing behavior; loading one does not
+    // create a persistent copy. When explicitly enabled, the device copy wins.
+    void Promise.all([restoreWorkspaceFileDraft(tool.id),readPersistentToolDraft(tool.id).catch(()=>undefined)]).then(async ([tabCopy,deviceCopy])=>{
+      if(cancelled)return;
+      setDeviceRevision(deviceCopy?.revision);setDeviceReady(true);
+      if(staged.length||current!==token.current)return;
+      for(const saved of [deviceCopy,tabCopy]){
+        if(!saved?.files.length)continue;
+        try{
+          await validateFiles(tool,saved.files);
+          if(cancelled||current!==token.current)return;
+          const fromTab=saved===tabCopy;
+          const key=editDraftSupported&&fromTab&&saved.revision?"studio:"+saved.revision:undefined;
+          setEditDraftId(key);setRetainEdits(!!key&&!!readTextDraft(key));
+          setInlineConsent(fromTab&&tabCopy?.consent==="tab");
+          setDeviceActive(!fromTab);
+          if(!fromTab&&deviceCopy)enableDeviceEdits(deviceCopy.revision,deviceCopy.files,deviceCopy.text);
+          setFiles(saved.files);
+          return;
+        }catch{/* Old files may no longer match this studio. */}
+      }
     });
-    return ()=>{cancelled=true;};
+    return ()=>{cancelled=true;const binding=deviceEdits.current;deviceEdits.current=undefined;if(binding)void binding.close();};
   },[tool.id]);
-  async function changeInlineRecovery(enabled:boolean){
-    if(recoveryBusy||files.length!==1)return;
+  async function removeLegacyInlineRecovery(){
+    if(recoveryBusy||!inlineConsent||!editDraftId)return;
+    const current=token.current;
+    setRecoveryBusy(true);setRecoveryIssue("");
+    try{
+      await forgetWorkspaceFileDraft(tool.id,editDraftId.slice("studio:".length));
+      clearTextDraft(editDraftId);
+      if(current===token.current){setEditDraftId(undefined);setRetainEdits(false);setInlineConsent(false);}
+    }catch(issue){
+      if(current===token.current)setRecoveryIssue(issue instanceof Error?issue.message:"Could not remove the legacy tab copy.");
+    }finally{if(current===token.current)setRecoveryBusy(false);}
+  }
+  async function forgetLegacyStudioCopy(){
+    const tabCopy=await restoreWorkspaceFileDraft(tool.id);
+    if(tabCopy?.revision){
+      await forgetWorkspaceFileDraft(tool.id,tabCopy.revision);
+      clearTextDraft("studio:"+tabCopy.revision);
+    }
+    setEditDraftId(undefined);setRetainEdits(false);setInlineConsent(false);
+  }
+  async function changeDeviceRecovery(enabled:boolean){
+    if(recoveryBusy||!deviceReady||!files.length)return;
     const current=token.current;
     setRecoveryBusy(true);setRecoveryIssue("");
     try{
       if(!enabled){
-        if(!editDraftId)return;
-        await forgetWorkspaceFileDraft(tool.id,editDraftId.slice("studio:".length));
-        clearTextDraft(editDraftId);
-        if(current===token.current){setEditDraftId(undefined);setRetainEdits(false);setInlineConsent(false);}
+        const latest=await closeDeviceEdits();
+        if(!latest)return;
+        await forgetLegacyStudioCopy();
+        await forgetPersistentToolDraft(tool.id,latest);
+        if(current===token.current){setDeviceRevision(undefined);setDeviceActive(false);}
         return;
       }
-      const draft=await saveWorkspaceFiles(tool.id,files,"tab");
-      if(!draft)throw Error("Local storage is unavailable or this file exceeds the 25 MB recovery limit.");
-      if(current!==token.current){await forgetWorkspaceFileDraft(tool.id,draft);return;}
-      const id="studio:"+draft;
-      if(!saveTextDraft(id,{text:"",values:{}})){
-        await forgetWorkspaceFileDraft(tool.id,draft);
-        throw Error("Local storage is unavailable. This file has not been kept.");
-      }
-      setEditDraftId(id);setRetainEdits(true);setInlineConsent(true);
+      const draft=await savePersistentToolDraft(tool.id,{files},deviceRevision??null);
+      if(current!==token.current){await forgetPersistentToolDraft(tool.id,draft);return;}
+      setDeviceRevision(draft);setDeviceActive(true);enableDeviceEdits(draft,files,"");
     }catch(issue){
-      if(current===token.current)setRecoveryIssue(issue instanceof Error?issue.message:"Could not update local recovery.");
+      if(current===token.current)setRecoveryIssue(issue instanceof Error?issue.message:"Could not update recovery on this device.");
     }finally{if(current===token.current)setRecoveryBusy(false);}
   }
   async function clearFiles(){
-    if(recoveryBusy)return;
+    if(recoveryBusy||!deviceReady)return;
     const current=++token.current;
     setRecoveryBusy(true);setRecoveryIssue("");
     try{
+      const latest=await closeDeviceEdits();
+      if(latest)await forgetPersistentToolDraft(tool.id,latest);
       if(inlineConsent&&editDraftId)await forgetWorkspaceFileDraft(tool.id,editDraftId.slice("studio:".length));
       else await saveWorkspaceFiles(tool.id,[]);
       if(current!==token.current)return;
       if(editDraftId)clearTextDraft(editDraftId);
-      setFiles([]);setEditDraftId(undefined);setRetainEdits(false);setInlineConsent(false);restart(n=>n+1);setError("");
+      setFiles([]);setEditDraftId(undefined);setRetainEdits(false);setInlineConsent(false);setDeviceRevision(undefined);setDeviceActive(false);restart(n=>n+1);setError("");
     }catch{
       if(current===token.current)setRecoveryIssue("The browser could not remove the local draft. Try again.");
     }finally{if(current===token.current)setRecoveryBusy(false);}
@@ -131,19 +185,22 @@ export function Studio({tool}:{tool:Tool}){
       <input ref={picker} hidden aria-label="Open local file" type="file" accept={accept} multiple={tool.multiple} onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value="";}}/>
       <button className="button button-primary" onClick={()=>picker.current?.click()}><FileUp size={17}/>{files.length?tool.multiple?"Add files":"Replace file":tool.multiple?"Choose files":"Choose a file"}</button>
       <span>{files.length?files.length===1?files[0].name:files.length+" files":"or drop "+fileLabel+" here · "+fileSize(tool.maxBytes)+" per file"}{tool.multiple&&<small> · Up to {tool.maxFiles} files, {fileSize(tool.maxInputBatchBytes ?? MAX_BATCH_BYTES)} total</small>}</span>
-      {!!files.length&&<button className="button button-outline" disabled={recoveryBusy} onClick={()=>void clearFiles()}>Clear</button>}
+      {!!files.length&&<button className="button button-outline" disabled={recoveryBusy||!deviceReady} onClick={()=>void clearFiles()}>Clear</button>}
     </div>}
     {error&&<p className="form-error" role="alert">{error}</p>}
-    {files.length===1&&editDraftSupported&&(!editDraftId||inlineConsent)&&<label className="visual-row"><span><input type="checkbox"
-      checked={inlineConsent} disabled={recoveryBusy} onChange={event=>void changeInlineRecovery(event.target.checked)}/>
-      {" "}Keep this file and edits through refresh</span><small>Recover this file and supported edits in this tab for up to 12 hours. Stored on this device, not uploaded. Uncheck to forget. Export signatures and other PDF edits before refreshing.</small></label>}
+    {files.length===1&&editDraftSupported&&!deviceActive&&inlineConsent&&<label className="visual-row"><span><input type="checkbox"
+      checked={inlineConsent} disabled={recoveryBusy} onChange={()=>void removeLegacyInlineRecovery()}/>
+      {" "}Legacy tab copy enabled</span><small>This previously opted-in copy still uses its original expiry. Uncheck to remove it. The device copy below has no fixed expiry.</small></label>}
+    {tool.input==="file"&&!!files.length&&<label className="visual-row"><span><input type="checkbox" checked={deviceActive} disabled={recoveryBusy||!deviceReady}
+      onChange={event=>void changeDeviceRecovery(event.target.checked)}/>
+      {" "}{editDraftSupported?"Keep this file and supported edits on this device":files.length===1?"Keep this file on this device":"Keep these files on this device"}</span><small>Restore {editDraftSupported?"this file and supported edits":"the original "+(files.length===1?"file":"files")} when you return in this browser, with no fixed expiry. {editDraftSupported?"Export signatures, overlays and other unsupported PDF edits before leaving.":"Edits and settings are not saved by this option."} Uncheck, use Clear, or clear local data in Settings to remove the copy.
+      {deviceRevision&&!deviceActive&&" Another copy is saved for this tool. Checking this box replaces it with the current files."}</small></label>}
     {recoveryIssue&&<p className="form-error" role="alert">{recoveryIssue}</p>}
-    {!!files.length&&editDraftId&&!inlineConsent&&<label className="visual-row"><span><input type="checkbox" checked={retainEdits} onChange={event=>{
-      const checked=event.target.checked;
-      if(checked)saveTextDraft(editDraftId,{text:"",values:{}});
-      else clearTextDraft(editDraftId);
-      setRetainEdits(checked);
+    {!!files.length&&editDraftId&&retainEdits&&!inlineConsent&&!deviceActive&&<label className="visual-row"><span><input type="checkbox" checked={retainEdits} onChange={event=>{
+      if(event.target.checked)return;
+      clearTextDraft(editDraftId);
+      setRetainEdits(false);
     }}/> Keep these edits in this tab</span><small>Photo adjustments, page order, and up to 40 PDF text marks, notes, checks or highlights. Export other PDF edits and signatures before refreshing.</small></label>}
-    {!!ready && <Editor key={revision} id={tool.id} files={files} editDraftId={retainEdits?editDraftId:undefined}/>}
+    {!!ready && <Editor key={revision} id={tool.id} files={files} editDraftId={deviceEditId??(retainEdits?editDraftId:undefined)}/>}
   </div>;
 }
