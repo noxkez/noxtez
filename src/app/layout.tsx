@@ -18,7 +18,8 @@ export const metadata: Metadata = {
   metadataBase:siteUrl,
   title:{ default:brand + " — Your everyday digital toolkit", template:"%s | " + brand },
   description:"Free browser-based PDF, image, code, data and productivity tools in one private workspace.",
-  icons:{ icon:"/icon.svg" },
+  manifest:"/manifest.webmanifest",
+  icons:{ icon:"/icon.svg", apple:"/app-icon-192.png" },
   openGraph:{ type:"website",siteName:brand }
 };
 const theme = "try{document.documentElement.dataset.theme=localStorage.getItem('noxtez:theme')||'system'}catch{}";

@@ -72,6 +72,11 @@ export async function ownerAction(db:Database,data:Record<string,unknown>) {
       if(conflicts.length)throw new HttpError(409,"Move or pause campaigns in the slots you want to remove.");
       subject=String(count);
       await tx.query("UPDATE noxtez.settings SET value=$1::jsonb WHERE key='home-slots'",[subject]);
+    } else if (action === "unpublish-sponsor") {
+      subject = uuid(data.id);
+      const [campaign] = await tx.query<{id:string}>(
+        "UPDATE noxtez.sponsors SET active=false WHERE id=$1 RETURNING id",[subject]);
+      if (!campaign) throw new HttpError(404,"Sponsor campaign not found.");
     } else if (action === "sponsor") {
       subject = data.id ? uuid(data.id) : randomUUID();
       const placement = string(data.placement,"Placement",1,20);
