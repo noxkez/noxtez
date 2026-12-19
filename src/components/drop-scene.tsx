@@ -22,7 +22,7 @@ export function DropScene({decoration}:{decoration?:"mobile"|"tray"}={}){
         const content=<><Icon size={35} strokeWidth={2.1}/><i/></>;
         return <div key={id} className={"floating-file file-"+i}>{tool&&!decoration?<Link href={toolPath(id)} title={tool.title} aria-label={"Open "+tool.title}>{content}</Link>:<span>{content}</span>}</div>;
       })}
-      <div className="folder-front"><b>N</b></div>
+      <div className="folder-front"><img className="folder-brand-mark" src="/noxtez-mark.svg" alt=""/></div>
     </div>
     <Sparkle className="twinkle twinkle-a" size={24} fill="currentColor"/><Sparkle className="twinkle twinkle-b" size={15} fill="currentColor"/>
     {!decoration&&<button className="motion-control" type="button" aria-label={pause?"Play animation":"Pause animation"} onClick={()=>setPause(!pause)}>{pause?<Play size={13}/>:<Pause size={13}/>}</button>}

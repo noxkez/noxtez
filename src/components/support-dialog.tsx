@@ -1,5 +1,6 @@
 "use client";
 
+import { CoffeeLogo } from "./brand-art";
 import { createContext, useId, type RefObject } from "react";
 import { uiMessages, type UiLanguage } from "@/lib/ui-language";
 
@@ -14,7 +15,7 @@ export function SupportDialog({href,language,popup,dismiss}:{href:string;languag
       <h2 id={id+"-title"} lang="en">A note from the creator</h2>
       <p id={id+"-info"} className="support-intro" lang="en">Thanks for supporting Noxtez. Every coffee helps me build more private tools that work better offline. ☕</p>
       <div className="support-dialog-actions">
-        <a className="button button-primary" href={href} target="_blank" rel="noreferrer noopener">{t.coffee}</a>
+        <a className="button button-primary" href={href} target="_blank" rel="noreferrer noopener"><CoffeeLogo/><span>{t.coffee}</span></a>
         <form method="dialog"><button type="submit" className="button button-outline" autoFocus>{t.maybeLater}</button></form>
       </div>
     </div>

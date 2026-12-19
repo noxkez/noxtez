@@ -1,5 +1,6 @@
 "use client";
 
+import { CoffeeLogo, NoxtezArtwork } from "./brand-art";
 import { CatalogContext } from "./catalog-context";
 import { ProfileSettings } from "./profile";
 import dynamic from "next/dynamic";
@@ -117,7 +118,7 @@ export function Shell({ children, enabledIds, brand, tezSettings, initialLanguag
         {mainNav.map(({ href,label,icon:Icon }) => <Link className={"nav-link " + (path === href ? "selected" : "")} href={href} key={href} title={label === "workbench" ? "Workbench" : t[label]} aria-current={path === href ? "page" : undefined}><Icon size={18} aria-hidden="true"/><span>{label === "workbench" ? "Workbench" : t[label]}</span></Link>)}
         <Link className={"nav-link " + (path.startsWith("/community") ? "selected" : "")} href="/community" title={t.community}><MessagesSquare size={18}/><span>{t.community}</span></Link>
         <Link href="/settings" className={"nav-link "+(path==="/settings"?"selected":"")} title={t.settings}><Settings2 size={18}/><span>{t.settings}</span></Link>
-        {openSupport && <button className="nav-link coffee-nav" type="button" aria-label={t.coffee} title={t.coffee} onClick={openSupport}><img className="coffee-brand-logo" src="/buy-me-a-coffee.svg" width={18} height={25} alt=""/><span>{t.coffee}</span></button>}
+        {openSupport && <button className="nav-link coffee-nav" type="button" aria-label={t.coffee} title={t.coffee} onClick={openSupport}><CoffeeLogo/><span>{t.coffee}</span></button>}
         {mobile&&showTez&&<button className="nav-link" type="button" aria-haspopup="dialog" aria-controls="tez-quick-chat" aria-expanded={panelOpen}
           onClick={event=>{const trigger=menuButton.current??event.currentTarget;menu.current?.close();openTez(trigger);}}>
           <Sparkles size={18} aria-hidden="true"/><span>Meet Tez</span>
@@ -134,29 +135,29 @@ export function Shell({ children, enabledIds, brand, tezSettings, initialLanguag
   return <CatalogContext.Provider value={tools}><SupportContext.Provider value={{language,openSupport}}><div className={"shell " + (path === "/community" ? "chat-shell " : "") + (collapsed ? "is-collapsed" : "")}>
     <a className="skip-link" href="#main">{t.skip}</a>
     <aside className="sidebar" aria-label="Sidebar">
-      <div className="brand-row"><Link className="wordmark" href="/" aria-label={brand + " home"}><Mark/><span>{brand}</span></Link><button className="icon-button collapse-button" onClick={toggleSidebar} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button></div>
+      <div className="brand-row"><Link className="wordmark" href="/" aria-label={brand + " home"}><NoxtezArtwork/></Link><button className="icon-button collapse-button" onClick={toggleSidebar} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button></div>
       <nav aria-label="Primary navigation">{navContent()}</nav>
       {showTez && <button className="side-tez" type="button" aria-label="Meet Tez" aria-haspopup="dialog" aria-controls="tez-quick-chat" aria-expanded={panelOpen} title="Ask Tez" onClick={event=>openTez(event.currentTarget)}><Mark assistant/><span><b>Meet Tez</b><small>Your tool assistant</small></span></button>}
     </aside>
     <header className="topbar">
       <button className="icon-button mobile-menu" ref={menuButton} aria-label="Open navigation" onClick={() => menu.current?.showModal()}><Menu size={22}/></button>
-      <Link className="wordmark mobile-brand" href="/" aria-label={brand + " home"}><Mark/><span>{brand}</span></Link>
+      <Link className="wordmark mobile-brand" href="/" aria-label={brand + " home"}><NoxtezArtwork/></Link>
       <div className="global-search-wrap"><button className="global-search" onClick={openSearch} aria-label={searchLabel}><Search size={18}/><span>{searchLabel}</span></button><kbd className="global-shortcut" aria-hidden="true">Ctrl K</kbd></div>
       <div className="top-actions">
-        {openSupport && <button className="button button-primary coffee-top" type="button" aria-label={t.coffee} title={t.coffee} onClick={openSupport}><img className="coffee-brand-logo" src="/buy-me-a-coffee.svg" width={18} height={25} alt=""/><span>{t.coffee}</span></button>}
+        {openSupport && <button className="button button-primary coffee-top" type="button" aria-label={t.coffee} title={t.coffee} onClick={openSupport}><CoffeeLogo/><span>{t.coffee}</span></button>}
         {showTez && <button className="ask-tez" type="button" aria-label="Ask Tez" aria-haspopup="dialog" aria-controls="tez-quick-chat" aria-expanded={panelOpen} onClick={event=>openTez(event.currentTarget)}><Sparkles size={17}/><span>Ask Tez</span></button>}
         <button className="icon-button theme-toggle" aria-label="Toggle dark mode" onClick={()=>chooseTheme(dark?"light":"dark")}><Moon size={19}/><Sun size={19}/></button>
         <ProfileSettings/>
       </div>
     </header>
     <div className="workspace"><main id="main" lang="en" tabIndex={-1}>{children}</main>
-      <footer className="site-footer"><Link className="wordmark" href="/"><Mark/><span>{brand}</span></Link><nav aria-label="Site information"><Link href="/about">{t.about}</Link><Link href="/privacy">{t.privacy}</Link><Link href="/terms">{t.terms}</Link><Link href="/contact">{t.contact}</Link></nav><label className="footer-language">{t.language}<select aria-label={t.language} value={language} onChange={event=>chooseLanguage(event.target.value)}>{Object.entries(languages).map(([code,name])=><option value={code} lang={code} key={code}>{name}</option>)}</select></label>{openSupport && <button className="button button-outline action-small" type="button" onClick={openSupport}>{t.support}</button>}<small>© {new Date().getFullYear()} {brand}</small></footer>
+      <footer className="site-footer"><Link className="wordmark" href="/" aria-label={brand + " home"}><NoxtezArtwork/></Link><nav aria-label="Site information"><Link href="/about">{t.about}</Link><Link href="/privacy">{t.privacy}</Link><Link href="/terms">{t.terms}</Link><Link href="/contact">{t.contact}</Link></nav><label className="footer-language">{t.language}<select aria-label={t.language} value={language} onChange={event=>chooseLanguage(event.target.value)}>{Object.entries(languages).map(([code,name])=><option value={code} lang={code} key={code}>{name}</option>)}</select></label>{openSupport && <button className="button button-outline action-small coffee-footer" type="button" onClick={openSupport}><CoffeeLogo/><span>{t.coffee}</span></button>}<small>© {new Date().getFullYear()} {brand}</small></footer>
     </div>
     <dialog className="search-dialog" ref={search} onClick={event => { if (event.target === search.current) search.current.close(); }} aria-label="Search tools">
       <div className="dialog-body"><div className="search-input"><Search size={22}/><input id="search-label" ref={searchInput} aria-label="Find tools" placeholder="Find a tool by name or task…" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && results.length) { search.current?.close(); router.push(toolPath(results[0].id)); setQuery(""); } }}/><button className="icon-button" aria-label="Close search" onClick={() => search.current?.close()}><X size={19}/></button></div>
       <div className="search-results">{results.length === 0 ? <p className="muted inset">No tools match “{query}”.</p> : results.map(tool => <Link href={toolPath(tool.id)} key={tool.id} onClick={() => { search.current?.close(); setQuery(""); }}><ToolIcon name={tool.icon ?? "grid"}/><span><b>{tool.title}</b><small>{tool.description}</small></span></Link>)}</div></div>
     </dialog>
-    <dialog className="mobile-drawer" ref={menu} aria-labelledby="mobile-nav-title" onClick={event => { if (event.target === menu.current) menu.current.close(); }}><div className="drawer-body"><div className="brand-row"><span className="wordmark" id="mobile-nav-title"><Mark/><span>{brand}</span></span><button className="icon-button" onClick={() => menu.current?.close()} aria-label="Close navigation"><X size={20}/></button></div><nav aria-label="Mobile navigation">{navContent(true)}</nav></div></dialog>
+    <dialog className="mobile-drawer" ref={menu} aria-labelledby="mobile-nav-title" onClick={event => { if (event.target === menu.current) menu.current.close(); }}><div className="drawer-body"><div className="brand-row"><span className="wordmark" id="mobile-nav-title"><NoxtezArtwork/><span className="sr-only">{brand} navigation</span></span><button className="icon-button" onClick={() => menu.current?.close()} aria-label="Close navigation"><X size={20}/></button></div><nav aria-label="Mobile navigation">{navContent(true)}</nav></div></dialog>
     {showTez && <>
       <button className="tez-launcher" type="button" aria-label="Open Tez chat" aria-haspopup="dialog" aria-controls="tez-quick-chat" aria-expanded={panelOpen} title="Open Tez chat" onClick={event=>panelOpen?closeTez():openTez(event.currentTarget)}><Mark assistant/></button>
       <dialog className="tez-drawer" id="tez-quick-chat" ref={panel} aria-label="Tez assistant" onKeyDown={event=>{

@@ -3,10 +3,17 @@ import { expect, test, type Locator } from "@playwright/test";
 const layouts = {compact:{width:320,height:750},mobile:{width:390,height:844},desktop:{width:1440,height:900}};
 const coffee={name:"Buy me a coffee",exact:true} as const;
 
+async function expectCoffeeArtwork(control:Locator){
+  await expect(control.locator("img")).toBeVisible();
+  await expect(control.locator("img")).toHaveAttribute("src","/buy-me-a-coffee.svg");
+  await expect(control.getByText(coffee.name,{exact:true})).toBeVisible();
+}
+
 async function compactPanel(popup:Locator,viewport:{width:number;height:number}){
   await expect(popup).toBeVisible();
   await expect(popup.getByRole("heading",{name:"A note from the creator"})).toBeVisible();
   await expect(popup.getByText(/Thanks for supporting Noxtez/)).toBeVisible();
+  await expectCoffeeArtwork(popup.getByRole("link",coffee));
   await expect(popup.getByRole("link",coffee)).toHaveAttribute("href","https://buymeacoffee.com/noxkez");
   await expect(popup.getByRole("link")).toHaveCount(1);
   await expect(popup.getByRole("button",{name:"Maybe later"})).toBeVisible();
@@ -28,7 +35,8 @@ for(const [layout, viewport] of Object.entries(layouts)){
     await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
     const home=page.getByRole("main").getByRole("button",coffee);
     const top=page.getByRole("banner").getByRole("button",coffee);
-    await expect(top.locator("img")).toHaveAttribute("src","/buy-me-a-coffee.svg");
+    await expectCoffeeArtwork(top);
+    await expectCoffeeArtwork(home);
     expect(await page.getByRole("banner").evaluate(bar=>bar.scrollWidth-bar.clientWidth)).toBeLessThanOrEqual(1);
     const popup=page.getByRole("dialog",{name:"A note from the creator"});
     await home.click();
@@ -45,7 +53,7 @@ for(const [layout, viewport] of Object.entries(layouts)){
     if(mobile)await opener.click();
     const nav=page.getByRole("navigation",{name:mobile?"Mobile navigation":"Primary navigation"});
     const side=nav.getByRole("button",coffee);
-    await expect(side.locator("img")).toHaveAttribute("src","/buy-me-a-coffee.svg");
+    await expectCoffeeArtwork(side);
     expect(await nav.getByRole("link",{name:"Settings",exact:true}).evaluate(link=>link.nextElementSibling?.getAttribute("aria-label"))).toBe(coffee.name);
     await side.click();
     await compactPanel(popup,viewport);
@@ -60,7 +68,9 @@ for(const [layout, viewport] of Object.entries(layouts)){
     await expect(popup).not.toBeVisible();
     await expect(top).toBeFocused();
 
-    await page.getByRole("contentinfo").getByRole("button",{name:"Support Noxtez"}).click();
+    const footer=page.getByRole("contentinfo").getByRole("button",coffee);
+    await expectCoffeeArtwork(footer);
+    await footer.click();
     await compactPanel(popup,viewport);
     expect(providerRequests).toEqual([]);
   });

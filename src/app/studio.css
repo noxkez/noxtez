@@ -47,7 +47,7 @@ body,.shell,.workspace{background:var(--canvas);color:var(--ink)}
 .folder-back:before{content:"";position:absolute;inset:-14% 45% 80% 0;background:linear-gradient(175deg,#b898fa,#986ce5);border-radius:.08em .09em 0 0}
 .folder-paper{transform:translateZ(.03em) rotateX(3deg) rotate(-5deg);height:52%;background:#e5d6ff;bottom:13%}
 .folder-front{background:linear-gradient(136deg,#b899ff 0%,#9255ee 43%,#6731d7 83%,#5322ba);height:48%;width:89%;left:6%;box-shadow:inset 1px 3px 2px #e7d6ffbd,inset 1px -4px 5px #5431b575,0 5px 0 #5324ac,0 10px 12px #34108854;transform:translateZ(.035em) rotateX(-17deg);display:grid;place-items:center;transition:transform .35s}
-.folder-front b{color:#ede3ff;font-size:.24em;line-height:1;font-weight:900;letter-spacing:-.12em;padding-right:.12em;text-shadow:1px 2px 1px #5b2dba,-1px -1px 1px #faf2ff;transform:skew(-9deg)}
+.folder-front .folder-brand-mark{display:block;width:.30em;height:.30em;object-fit:contain;filter:drop-shadow(1px 1px 1px #5b2dba)}
 .floating-file{position:absolute;transform-style:preserve-3d;width:31%;height:39%;top:12%;left:33%;transform:translateZ(.04em) translateY(var(--lift)) rotate(var(--spin));animation:float-files 4.8s ease-in-out infinite;animation-delay:var(--delay)}
 .file-0{left:9%;--lift:14%;--spin:-27deg;--delay:-1.7s;--tint:#ff765b;--light:#ffb38c;--deep:#bf4833}
 .file-1{--lift:-23%;--spin:-6deg;--delay:-.3s;--tint:#368cde;--light:#77defc;--deep:#1560b5}

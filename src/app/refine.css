@@ -672,11 +672,11 @@ body .support-dialog > div { padding:16px; gap:11px; }
 .nav-group > .coffee-nav { align-self:stretch; width:100%; padding-inline:10px; text-align:left; white-space:normal; border:1px solid transparent; }
 .nav-group > .coffee-nav:hover { color:#22102e; }
 .coffee-top { flex:none; white-space:nowrap; min-height:44px; }
-.coffee-top svg, .coffee-nav svg { flex:none; }
-.is-collapsed .sidebar .coffee-nav { padding-inline:0; }
+.is-collapsed .sidebar .coffee-nav { padding:5px 1px; flex-direction:column; gap:3px; text-align:center; }
+.is-collapsed .sidebar .coffee-nav span { display:block; font-size:9px; line-height:1.14; }
 @media (max-width:960px) {
-  .coffee-top { width:44px; min-width:44px; height:44px; padding:0; justify-content:center; }
-  .coffee-top span { display:none; }
+  .coffee-top { min-width:44px; max-width:98px; padding:5px 6px; gap:4px; justify-content:center; font-size:11px; line-height:1.1; white-space:normal; }
+  .coffee-top .coffee-brand-logo { width:12px; height:17px; }
 }
 @media (max-width:350px) {
   .topbar { padding-inline:6px; gap:4px; }
@@ -685,6 +685,30 @@ body .support-dialog > div { padding:16px; gap:11px; }
 }
 
 .coffee-brand-logo { display:block; flex:none; object-fit:contain; }
+.support-dialog-actions .coffee-brand-logo, .coffee-footer .coffee-brand-logo { width:14px; height:20px; }
+
+:root { --noxtez-mark-art:url("/noxtez-mark-light.svg"); --noxtez-wordmark-art:url("/noxtez-wordmark-light.svg"); }
+:root[data-theme="dark"] { --noxtez-mark-art:url("/noxtez-mark.svg"); --noxtez-wordmark-art:url("/noxtez-wordmark.svg"); }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) { --noxtez-mark-art:url("/noxtez-mark.svg"); --noxtez-wordmark-art:url("/noxtez-wordmark.svg"); }
+}
+.noxtez-brand-mark, .noxtez-brand-wordmark { display:block; flex:none; background: center / contain no-repeat; }
+.noxtez-brand-mark { width:32px; height:32px; background-image:var(--noxtez-mark-art); }
+.noxtez-brand-wordmark { width:94px; height:30px; background-image:var(--noxtez-wordmark-art); }
+.is-collapsed .sidebar .noxtez-brand-wordmark { display:none; }
+.site-footer .noxtez-brand-mark { width:25px; height:25px; }
+.site-footer .noxtez-brand-wordmark { width:76px; height:24px; }
+@media (max-width:760px) {
+  .mobile-brand .noxtez-brand-mark { width:26px; height:26px; }
+  .mobile-brand .noxtez-brand-wordmark { width:67px; height:21px; }
+}
+@media (max-width:430px) {
+  .coffee-top { max-width:76px; }
+  .mobile-brand .noxtez-brand-wordmark { width:52px; height:17px; }
+}
+@media (max-width:370px) {
+  .mobile-brand .noxtez-brand-wordmark { display:none; }
+}
 
 
 /* The small static folders occupy their own layout cells and never cover controls. */
