@@ -5,7 +5,7 @@ import { ProfileSettings } from "./profile";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname,useRouter } from "next/navigation";
-import { Clock,Settings2,Grid2X2, House, Menu, MessagesSquare, Moon, PanelLeftClose, PanelLeftOpen, Search, Sparkles, Star, Sun, Monitor, Workflow, X } from "lucide-react";
+import { Clock,Coffee,Settings2,Grid2X2, House, Menu, MessagesSquare, Moon, PanelLeftClose, PanelLeftOpen, Search, Sparkles, Star, Sun, Monitor, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { navigationCategories, searchTools, toolPath,tools as registry } from "@/lib/catalog";
 import { Mark, ToolIcon } from "./icons";
@@ -39,12 +39,23 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
   const [theme, setTheme] = useState("system");
   const supportDialog = useRef<HTMLDialogElement>(null);
   const [supportOpen,setSupportOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const supportReturn = useRef<HTMLElement|null>(null);
+  const menu = useRef<HTMLDialogElement>(null);
   const openSupport = supportUrl ? () => {
-    supportDialog.current?.showModal();
-    if (supportDialog.current?.open) setSupportOpen(true);
+    const dialog = supportDialog.current;
+    if (!dialog || dialog.open) return;
+    if (menu.current?.open) {
+      menu.current.close();
+      supportReturn.current = menuButton.current;
+      menuButton.current?.focus();
+    } else {
+      supportReturn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    dialog.showModal();
+    setSupportOpen(true);
   } : undefined;
   const search = useRef<HTMLDialogElement>(null);
-  const menu = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [query,setQuery] = useState("");
@@ -87,6 +98,7 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
         {mainNav.map(({ href,label,icon:Icon }) => <Link className={"nav-link " + (path === href ? "selected" : "")} href={href} key={href} title={label === "workbench" ? "Workbench" : t[label]} aria-current={path === href ? "page" : undefined}><Icon size={18} aria-hidden="true"/><span>{label === "workbench" ? "Workbench" : t[label]}</span></Link>)}
         <Link className={"nav-link " + (path.startsWith("/community") ? "selected" : "")} href="/community" title={t.community}><MessagesSquare size={18}/><span>{t.community}</span></Link>
         <Link href="/settings" className={"nav-link "+(path==="/settings"?"selected":"")} title={t.settings}><Settings2 size={18}/><span>{t.settings}</span></Link>
+        {openSupport && <button className="nav-link coffee-nav" type="button" aria-label={t.coffee} title={t.coffee} onClick={openSupport}><Coffee size={18} aria-hidden="true"/><span>{t.coffee}</span></button>}
       </div>
       <div className="nav-group nav-categories">
         <span className="nav-label">{t.categories}</span>
@@ -104,10 +116,11 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
       {tezEnabled && <Link href="/tez" className="side-tez" title="Ask Tez"><Mark assistant/><span><b>Meet Tez</b><small>Your tool assistant</small></span></Link>}
     </aside>
     <header className="topbar">
-      <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => menu.current?.showModal()}><Menu size={22}/></button>
+      <button className="icon-button mobile-menu" ref={menuButton} aria-label="Open navigation" onClick={() => menu.current?.showModal()}><Menu size={22}/></button>
       <Link className="wordmark mobile-brand" href="/" aria-label={brand + " home"}><Mark/><span>{brand}</span></Link>
       <div className="global-search-wrap"><button className="global-search" onClick={openSearch} aria-label={searchLabel}><Search size={18}/><span>{searchLabel}</span></button><kbd className="global-shortcut" aria-hidden="true">Ctrl K</kbd></div>
       <div className="top-actions">
+        {openSupport && <button className="button button-primary coffee-top" type="button" aria-label={t.coffee} title={t.coffee} onClick={openSupport}><Coffee size={19} aria-hidden="true"/><span>{t.coffee}</span></button>}
         {tezEnabled && <button className="ask-tez" aria-label="Ask Tez" onClick={() => {
           if (window.matchMedia("(max-width: 700px)").matches) router.push("/tez");
           else { setPanelOpen(true); panel.current?.showModal(); }
@@ -127,7 +140,11 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
     {tezEnabled && <dialog className="tez-drawer" ref={panel} onClose={() => setPanelOpen(false)} aria-label="Tez assistant" onClick={event => { if (event.target === panel.current) panel.current.close(); }}>
       <div className="tez-drawer-body"><header><Link href="/tez" className="button button-outline action-small" onClick={() => panel.current?.close()}>Open full page </Link><button className="icon-button" onClick={() => panel.current?.close()} aria-label="Close Tez"><X size={20}/></button></header>{panelOpen && <Tez compact/>}</div>
     </dialog>}
-    {supportUrl && <SupportDialog href={supportUrl} language={language} popup={supportDialog} active={supportOpen&&path==="/"} dismiss={()=>setSupportOpen(false)}/>}
+    {supportUrl && <SupportDialog href={supportUrl} language={language} popup={supportDialog} active={supportOpen} dismiss={()=>{
+      setSupportOpen(false);
+      if (supportReturn.current?.isConnected) supportReturn.current.focus({preventScroll:true});
+      supportReturn.current = null;
+    }}/>}
   </div></SupportContext.Provider></CatalogContext.Provider>;
 }
 

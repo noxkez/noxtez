@@ -645,8 +645,8 @@ body .tool-home-stage .home-mobile-categories { display:none; }
 }
 
 /* The support action is prominent without a vendor overlay on the file drop. */
-.home-drop-support-actions .home-coffee-trigger { min-height:48px; padding:10px 17px; font-size:14px; color:#22102e; background:#bd5fff; border-color:transparent; gap:8px; }
-.home-drop-support-actions .home-coffee-trigger:hover { background:#d18cff; }
+.home-drop-support-actions .home-coffee-trigger, .coffee-top, .coffee-nav { min-height:48px; padding:10px 17px; font-size:14px; color:#22102e; background:#bd5fff; border-color:transparent; gap:8px; }
+.home-drop-support-actions .home-coffee-trigger:hover, .coffee-top:hover, .coffee-nav:hover { background:#d18cff; }
 body .support-dialog { width:min(580px,calc(100% - 20px)); max-height:calc(100dvh - 20px); overflow:auto; }
 .support-dialog-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
 .support-dialog-heading .button { min-height:44px; }
@@ -658,4 +658,20 @@ body .support-dialog { width:min(580px,calc(100% - 20px)); max-height:calc(100dv
 @media (max-width:640px) {
   .home-drop-support-actions .home-coffee-trigger { font-size:14px; min-height:48px; }
   body .support-dialog > div { padding:12px; }
+}
+
+/* Coffee is an intentional action in Workspace and the top bar, not an overlay. */
+.nav-group > .coffee-nav { align-self:stretch; width:100%; padding-inline:10px; text-align:left; white-space:normal; border:1px solid transparent; }
+.nav-group > .coffee-nav:hover { color:#22102e; }
+.coffee-top { flex:none; white-space:nowrap; min-height:44px; }
+.coffee-top svg, .coffee-nav svg { flex:none; }
+.is-collapsed .sidebar .coffee-nav { padding-inline:0; }
+@media (max-width:960px) {
+  .coffee-top { width:44px; min-width:44px; height:44px; padding:0; justify-content:center; }
+  .coffee-top span { display:none; }
+}
+@media (max-width:350px) {
+  .topbar { padding-inline:6px; gap:4px; }
+  .topbar .mobile-brand { font-size:19px; }
+  .topbar .top-actions { gap:3px; }
 }

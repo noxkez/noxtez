@@ -19,7 +19,7 @@ export function SupportDialog({href,language,popup,active,dismiss}:{href:string;
         </div>
         <p id={id+"-info"}>{t.supportInfo}</p>
         <a className="button button-outline support-fallback" href={href} target="_blank" rel="noreferrer noopener">{t.donate}</a>
-        {active && widget && <iframe className="support-widget" title="Buy Me a Coffee" src={widget} sandbox="allow-scripts allow-forms"
+        {active && widget && <iframe className="support-widget" title="Buy Me a Coffee" src={widget} sandbox="allow-scripts allow-forms allow-same-origin"
           referrerPolicy="no-referrer"/>}
         <details className="support-note" lang="en">
           <summary>A note from the creator</summary>
