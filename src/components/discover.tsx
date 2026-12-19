@@ -41,6 +41,8 @@ export function UniversalDrop() {
   const [items,setItems] = useState<Dropped[]>([]);
   const live = useRef<Dropped[]>([]);
   const loading = useRef<Promise<void>|null>(null);
+  const restoreAllowed = useRef(true);
+  const mounted = useRef(true);
   const locked = useRef(false);
   const [ready,setReady] = useState(false);
   const [saved,setSaved] = useState<HomeTrayDraft|null>(null);
@@ -58,29 +60,36 @@ export function UniversalDrop() {
   function show(next:Dropped[]){live.current=next;setItems(next);}
   function initialize(){
     if(!loading.current){
-      loading.current=(async()=>{
-        let timeout:number|undefined;
-        try{
-          const restore=async()=>{
-            const draft=await readHomeTrayDraft();
-            if(!draft)return null;
-            const inspected=await Promise.all(draft.files.map(async item=>({...item,inspected:await inspectFile(item.file)})));
-            return {draft,inspected};
-          };
-          // A silent/stalled store must not block Home or overwrite a later selection.
-          const recovered=await Promise.race([restore(),new Promise<null>(done=>{timeout=window.setTimeout(()=>done(null),2500);})]);
-          if(recovered){
-            setSaved(recovered.draft);
-            show(recovered.inspected);
-            setStatus("Restored the saved tray from this browser.");
-          }
-        }catch{/* A blocked store must not prevent use of the unsaved tray. */}
-        finally{window.clearTimeout(timeout);setReady(true);}
-      })();
+      const canRestore=()=>mounted.current&&restoreAllowed.current;
+      // Let Home become usable even if browser storage stalls. An intact
+      // snapshot may finish later, but only while the user hasn't touched the tray.
+      const restore=(async()=>{
+        const draft=await readHomeTrayDraft();
+        if(!draft||!canRestore())return;
+        const inspected=await Promise.all(draft.files.map(async item=>({...item,inspected:await inspectFile(item.file)})));
+        if(!canRestore())return;
+        const current=await readHomeTrayDraft();
+        // A user in another tab (or Settings) may have forgotten/replaced it
+        // while we were re-inspecting. Do not resurrect a stale snapshot.
+        if(current?.revision!==draft.revision||!canRestore())return;
+        setSaved(draft);
+        show(inspected);
+        setStatus("Restored the saved tray from this browser.");
+      })().catch(()=>{/* A blocked or unavailable store cannot block unsaved use. */});
+      let timeout:number|undefined;
+      loading.current=Promise.race([restore,new Promise<void>(done=>{timeout=window.setTimeout(done,2500);})])
+        .finally(()=>{
+          window.clearTimeout(timeout);
+          if(mounted.current)setReady(true);
+        });
     }
     return loading.current;
   }
-  useEffect(()=>{void initialize();},[]);
+  useEffect(()=>{
+    mounted.current=true;
+    void initialize();
+    return ()=>{mounted.current=false;};
+  },[]);
   function begin(){
     if(locked.current)return false;
     locked.current=true;setBusy(true);return true;
@@ -157,6 +166,7 @@ export function UniversalDrop() {
   });
   async function paste(){
     if(locked.current)return;
+    restoreAllowed.current=false;
     setIssue("");
     try{
       if(!navigator.clipboard.read)return handleText(await navigator.clipboard.readText());
@@ -172,6 +182,7 @@ export function UniversalDrop() {
   async function add(files: FileList | File[]) {
     const selected=Array.from(files);
     if(!selected.length||!begin())return;
+    restoreAllowed.current=false;
     setIssue("");setStatus("");
     try{
       await initialize();
@@ -185,9 +196,9 @@ export function UniversalDrop() {
   return <section data-support-busy={drag||busy||items.length>0 ? "" : undefined} className={"launchpad " + (drag ? "is-dragging" : "")} onDragOver={event => { event.preventDefault(); setDrag(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDrag(false); }} onDrop={event => { event.preventDefault(); setDrag(false); void add(event.dataTransfer.files); }} aria-labelledby="file-drop-title">
     <input ref={fileInput} type="file" multiple hidden aria-label="Choose files" onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ""; }}/>
     {items.length === 0 ? <><div className="launch-copy"><span className="launch-label"><span/>{tools.length} tools</span>
-      <h1 id="file-drop-title">Your everyday <span>digital toolkit.</span></h1>
+      <div className="launch-heading"><h1 id="file-drop-title">Your everyday <span>digital toolkit.</span></h1><DropScene decoration="mobile"/></div>
       <p>Drop a file or paste something here to find the right tool.</p>
-      <div className="hero-actions"><button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={busy||!ready}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
+      <div className="hero-actions"><button className="button button-primary" onClick={() => {restoreAllowed.current=false;fileInput.current?.click();}} disabled={busy||!ready}><UploadCloud size={19}/>{busy ? "Checking files…" : "Choose files"}</button>
       <button className="button button-outline" type="button" disabled={busy||!ready} onClick={()=>void paste()}><Clipboard size={16}/>Paste</button></div>
       <Link className={"button button-outline "+tray.workbenchEntry} href="/workbench"><Workflow size={16} aria-hidden="true"/>Workbench</Link>
       <small><ShieldCheck size={15}/> Your files stay on this device</small>
@@ -202,6 +213,7 @@ export function UniversalDrop() {
         <section className={tray.details} aria-label="File details">
           <div className={tray.header}>
             <div><span className={tray.eyebrow}>{items.length===1&&items[0].inspected.format&&!items[0].inspected.issue?items[0].inspected.format+" detected":"File tray"}</span><h2 id="file-drop-title">Your files</h2></div>
+            <DropScene decoration="tray"/>
             <button className={"icon-button "+tray.add} type="button" aria-label="Add more files" onClick={() => fileInput.current?.click()} disabled={busy}><FileUp size={19} aria-hidden="true"/></button>
           </div>
           {items.length===1&&<div className={tray.previewPlate}><TrayFilePreview file={items[0].file} inspected={items[0].inspected}/></div>}

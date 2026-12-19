@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { highlights,tools } from "@/lib/catalog";
 import { databaseConfigured,getDb } from "./db";
 import { publicDatabaseRead } from "./public-db";
+import { applyCatalogRules,readCatalogRules,readPublicMetadataRules,type PublicTezOverrides } from "./public-metadata";
 
 export const defaultTez = {
   enabled:true, general:false, provider:"", model:"", dailyRequests:150, inputPrice:0, outputPrice:0,
@@ -34,45 +35,48 @@ export function configuredProviders() {
   } catch { /* Keep the default provider available if the additional configuration is invalid. */ }
   return map;
 }
-export async function readTezSettings():Promise<TezSettings> {
-  const fallback = { ...defaultTez,enabled:process.env.TEZ_ENABLED !== "0",
-    general:process.env.TEZ_GENERAL === "1", provider:"default", model:configuredProviders().get("default")?.models[0] ?? "" };
-  if (!databaseConfigured()) return fallback;
-  const [stored] = await (await getDb()).query<{value:Partial<TezSettings>}>("SELECT value FROM noxtez.settings WHERE key='tez'");
-  return { ...fallback,...stored?.value, enabled:fallback.enabled && (stored?.value.enabled ?? true) };
+function fallbackTez(){
+  return { ...defaultTez,enabled:process.env.TEZ_ENABLED !== "0",general:process.env.TEZ_GENERAL === "1",
+    provider:"default",model:configuredProviders().get("default")?.models[0] ?? "" };
 }
-const readPublicTez=publicDatabaseRead("tez_settings_unavailable",async()=>{
-    const settings = await readTezSettings();
-    const provider = configuredProviders().get(settings.provider);
-    return { enabled:settings.enabled,general:Boolean(databaseConfigured() && settings.general && provider?.models.includes(settings.model)),prompts:settings.prompts };
-},()=>({enabled:false,general:false,prompts:defaultTez.prompts}));
-export const publicTezSettings = cache(async () => {
-  if (databaseConfigured()) await connection();
-  return readPublicTez();
-});
+function resolveTez(overrides:Partial<TezSettings>|null|undefined){
+  const fallback=fallbackTez();
+  return { ...fallback,...overrides,enabled:fallback.enabled && (overrides?.enabled ?? true) };
+}
+export async function readTezSettings():Promise<TezSettings> {
+  if (!databaseConfigured()) return fallbackTez();
+  const [stored] = await (await getDb()).query<{value:Partial<TezSettings>}>("SELECT value FROM noxtez.settings WHERE key='tez'");
+  return resolveTez(stored?.value);
+}
+const defaultCatalog={list:tools,featured:highlights};
 export const readCatalog = async () => {
-  if (!databaseConfigured()) return { list:tools, featured:highlights };
-  const db = await getDb();
-  const [entries,categories] = await Promise.all([
-    db.query<{slug:string;enabled:boolean;featured:boolean|null}>("SELECT slug,enabled,featured FROM noxtez.tool_settings"),
-    db.query<{slug:string;enabled:boolean}>("SELECT slug,enabled FROM noxtez.category_settings")
-  ]);
-  const rules = new Map(entries.map(item => [item.slug,item]));
-  const disabled = new Set(categories.filter(item => !item.enabled).map(item => item.slug));
-  const list = tools.filter(tool => rules.get(tool.id)?.enabled !== false && !disabled.has(tool.category));
-  return { list,featured:[...new Set([...entries.filter(item => item.featured).map(item => item.slug), ...highlights.filter(id => rules.get(id)?.featured !== false)])] };
+  if (!databaseConfigured()) return defaultCatalog;
+  return applyCatalogRules(await readCatalogRules(await getDb()));
 };
+function presentTez(overrides:PublicTezOverrides|null,configured:boolean){
+  const settings=resolveTez(overrides);
+  const provider=configuredProviders().get(settings.provider);
+  return { enabled:settings.enabled,general:Boolean(configured && settings.general && provider?.models.includes(settings.model)),prompts:settings.prompts };
+}
+
+const unavailableTez={enabled:false,general:false,prompts:defaultTez.prompts};
 let lastPublicCatalog:Awaited<ReturnType<typeof readCatalog>>|undefined;
-const readPublicCatalog=publicDatabaseRead("public_catalog_unavailable",async()=>{
-  const catalog=await readCatalog();
-  lastPublicCatalog=catalog;
-  return catalog;
-},()=>lastPublicCatalog??{list:tools,featured:highlights});
-const getCatalog = cache(async () => {
-  if (!databaseConfigured()) return readCatalog();
+const readPublicSnapshot=publicDatabaseRead("public_metadata_unavailable",async()=>{
+  const row=await readPublicMetadataRules(await getDb());
+  return {catalog:applyCatalogRules(row),tez:presentTez(row.tez_rules,true),fresh:true};
+},()=>({catalog:lastPublicCatalog??defaultCatalog,tez:unavailableTez,fresh:false}));
+
+// React's request cache shares this read among layout, metadata and route
+// consumers in one SSR request, not across Worker requests.
+const getPublicSnapshot = cache(async () => {
+  if (!databaseConfigured()) return {catalog:defaultCatalog,tez:presentTez(null,false)};
   await connection();
-  return readPublicCatalog();
+  const snapshot=await readPublicSnapshot();
+  if(snapshot.fresh)lastPublicCatalog=snapshot.catalog;
+  return snapshot;
 });
+const getCatalog=async()=>(await getPublicSnapshot()).catalog;
+export const publicTezSettings=async()=>(await getPublicSnapshot()).tez;
 export const publicCatalog = async () => (await getCatalog()).list;
 export const featuredTools = async () => {
   const { list,featured } = await getCatalog();

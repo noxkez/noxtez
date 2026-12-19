@@ -271,8 +271,11 @@ test("workspace fits representative mobile, tablet and desktop sizes",async ({pa
   await page.getByRole("navigation",{name:"Mobile navigation"}).getByRole("link",{name:"All tools"}).click();
   await expect(page).toHaveURL(/\/tools$/);
   await page.getByRole("button",{name:"Ask Tez"}).click();
-  await expect(page).toHaveURL(/\/tez$/);
+  const tez=page.getByRole("dialog",{name:"Tez assistant"});
+  await expect(tez).toBeVisible();
+  await expect(page).toHaveURL(/\/tools$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await tez.getByRole("button",{name:"Close Tez"}).click();
   await page.getByRole("button",{name:"Toggle dark mode"}).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
 });

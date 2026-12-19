@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Send, Clipboard, RefreshCw, ShieldCheck, Sparkles, Square, X } from "lucide-react";
-import { useEffect,useRef,useState,type ReactNode } from "react";
+import { useEffect,useId,useRef,useState,type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Prism from "prismjs";
@@ -9,13 +9,14 @@ import "prismjs/components/prism-bash";
 import "prismjs/components/prism-json";
 import "prismjs/components/prism-python";
 import "prismjs/components/prism-typescript";
-import type { Recommendation,TezReply } from "@/lib/tez-search";
+import { toolReply,type Recommendation,type TezReply } from "@/lib/tez-search";
+import { useCatalog } from "./catalog-context";
 import { Mark } from "./icons";
 
-type Settings = { enabled:boolean;general:boolean;prompts:string[] };
+export type TezPublicSettings = { enabled:boolean;general:boolean;prompts:string[] };
 type Mode = "tool"|"general";
 type Turn = { role:"user"|"assistant";content:string;source?:TezReply["source"];recommendations?:Recommendation[] };
-const defaultSettings:Settings = { enabled:true,general:false,prompts:["Merge several PDFs","Convert JSON to CSV","Calculate my profit margin","Resize an image"] };
+const defaultSettings:TezPublicSettings = { enabled:true,general:false,prompts:["Merge several PDFs","Convert JSON to CSV","Calculate my profit margin","Resize an image"] };
 function highlighted(tokens:(string|Prism.Token)[]):ReactNode {
   return tokens.map((token,index) => {
     if (typeof token === "string") return token;
@@ -34,7 +35,9 @@ function SafeMarkdown({ text }: { text:string }) {
     }
   }}>{text}</Markdown></div>;
 }
-export function Tez({ compact = false,initial }: { compact?:boolean;initial?:Settings }) {
+export function Tez({ compact = false,initial,activePanel=true }: { compact?:boolean;initial?:TezPublicSettings;activePanel?:boolean }) {
+  const catalog=useCatalog();
+  const heading=useId();
   const [settings,setSettings] = useState(initial ?? defaultSettings);
   const [mode,setMode] = useState<Mode>("tool");
   const [text,setText] = useState("");
@@ -49,17 +52,28 @@ export function Tez({ compact = false,initial }: { compact?:boolean;initial?:Set
     const controller = new AbortController();
     void fetch("/api/tez",{signal:controller.signal}).then(async result => {
       if (!result.ok) throw new Error();
-      setSettings(await result.json() as Settings);
+      setSettings(await result.json() as TezPublicSettings);
     }).catch(() => { if (!controller.signal.aborted) setNotice("Could not check Tez settings. Try again shortly."); });
     return () => controller.abort();
   },[initial]);
   useEffect(() => () => active.current?.abort(),[]);
+  useEffect(() => { if(!activePanel)active.current?.abort(); },[activePanel]);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   },[turns,pending]);
 
   async function ask(next:Turn[],chosenMode = mode) {
     if (active.current || !settings.enabled) return;
+    // Quick chat only uses the already-authorized catalog from the host page.
+    // No question, conversation, or file leaves the browser in this mode.
+    if(compact&&chosenMode==="tool"){
+      const question=next.at(-1)?.content??"";
+      const previous=next.slice(0,-1).reverse().find(turn=>turn.role==="user")?.content;
+      const answer:TezReply=toolReply(question,catalog,previous)??{source:"unavailable",text:"I can help find and explain Noxtez tools. Try naming a task or file type, such as merging PDFs or converting CSV to JSON.",recommendations:[]};
+      setNotice("");
+      setTurns([...next,{role:"assistant",content:answer.text,source:answer.source,recommendations:answer.recommendations}]);
+      return;
+    }
     const controller = new AbortController();
     active.current = controller; setPending(true); setNotice("");
     setTurns(next);
@@ -128,15 +142,14 @@ export function Tez({ compact = false,initial }: { compact?:boolean;initial?:Set
     try { await navigator.clipboard.writeText(content); setNotice("Response copied."); }
     catch { setNotice("Clipboard unavailable. Select the response to copy it."); }
   }
-  return <section className={"tez-app panel " + (compact ? "compact" : "")} aria-labelledby="tez-heading">
-    <header className="tez-header"><Mark assistant/><div><h1 id="tez-heading">Tez</h1><p>Noxtez assistant</p></div>
-      {turns.length > 0 && <button type="button" className="button button-outline action-small" disabled={pending} onClick={() => { setTurns([]); setNotice(""); input.current?.focus(); }}><X size={15}/> Clear chat</button>}
-    </header>
+  const clearChat=turns.length>0&&<button type="button" className="button button-outline action-small" disabled={pending} onClick={() => { setTurns([]); setNotice(""); input.current?.focus(); }}><X size={15}/> Clear chat</button>;
+  return <section className={"tez-app panel " + (compact ? "compact" : "")} aria-labelledby={compact?undefined:heading} aria-label={compact?"Conversation with Tez":undefined}>
+    {compact?null:<header className="tez-header"><Mark assistant/><div><h1 id={heading}>Tez</h1><p>Noxtez assistant</p></div>{clearChat}</header>}
     {settings.general && <div className="tez-modes" role="group" aria-label="Assistant mode">
       <button className="button button-outline" aria-pressed={mode==="tool"} disabled={pending} onClick={() => setMode("tool")}>Tool guidance</button>
       <button className="button button-outline" aria-pressed={mode==="general"} disabled={pending} onClick={() => setMode("general")}>General AI</button>
     </div>}
-    <div className="tez-conversations" ref={list} aria-label="Conversation" tabIndex={turns.length ? 0 : -1}>
+    <div className="tez-conversations" ref={list} aria-label="Conversation" role="log" aria-live="polite" tabIndex={turns.length ? 0 : -1}>
       {!settings.enabled ? <p className="inset muted">Tez is currently disabled.</p> : turns.length === 0 ? <div className="tez-welcome"><Mark assistant/><h2>What are you working on?</h2><p>Ask about a task, a file format or the best tool for your workflow.</p>
         <div className="tez-suggestions">{settings.prompts.map(prompt => <button onClick={() => send(prompt)} key={prompt}><Sparkles size={16}/><span>{prompt}</span></button>)}</div>
       </div> : turns.map((turn,index) => turn.role === "user" ? <div className="tez-user" key={index}><p>{turn.content}</p></div> :
@@ -155,7 +168,8 @@ export function Tez({ compact = false,initial }: { compact?:boolean;initial?:Set
         {pending ? <button type="button" className="button button-primary" aria-label="Stop generation" onClick={() => active.current?.abort()}><Square size={16}/></button>
           : <button type="submit" className="button button-primary" disabled={!settings.enabled || !text.trim()} aria-label="Send message"><Send size={18}/></button>}
       </form>
-      <div className="tez-compose-meta"><span><ShieldCheck size={14}/>{mode === "general" ? "Conversation text is sent to the configured model provider." : "Tool guidance uses the Noxtez catalog. Files stay on your device."}</span>
+      <div className="tez-compose-meta"><span><ShieldCheck size={14}/>{mode === "general" ? "Conversation text is sent to the configured model provider." : compact ? "Tool chat stays in this browser." : "Tool guidance uses the Noxtez catalog. Files stay on your device."}</span>
+        {compact&&clearChat}
         {turns.length > 0 && !pending && <button className="button button-outline action-small" onClick={retry}><RefreshCw size={14}/> Regenerate</button>}
       </div>
     </div>

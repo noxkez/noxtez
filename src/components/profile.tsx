@@ -16,10 +16,13 @@ type Block = { id:string;username:string };
 
 type Overview = { available:boolean;me:Profile|null;blocks?:Block[] };
 const endpoint = "/api/community";
+class CommunityRequestError extends Error {
+  constructor(message:string,readonly status:number){super(message);}
+}
 async function json<T>(url:string,options?:RequestInit):Promise<T> {
   const response = await fetch(url,options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Community request failed.");
+  if (!response.ok) throw new CommunityRequestError(data.error || "Community request failed.",response.status);
   return data as T;
 }
 
@@ -32,6 +35,8 @@ export function ProfileSettings() {
   const photoRequest = useRef(0);
   const [draftPhoto,setDraftPhoto] = useState<string|null>();
   const [error,setError] = useState("");
+  const [usernameError,setUsernameError] = useState("");
+  const usernameVersion = useRef(0);
 
   const [pending,setPending] = useState(false);
 
@@ -50,7 +55,7 @@ export function ProfileSettings() {
   function changed(message:string) {window.dispatchEvent(new CustomEvent("noxtez:identity",{detail:message}));}
   useEffect(() => {
     function open() {
-      photoRequest.current++;setPending(false);setDraftPhoto(undefined);
+      photoRequest.current++;usernameVersion.current++;setUsernameError("");setPending(false);setDraftPhoto(undefined);
       setError("");  setDeleteOpen(false); setConfirmClear(false);setSettings(false);
       setDraft(me ? {username:me.username,display_name:me.display_name,bio:me.bio,avatar:me.avatar} : {username:"",display_name:"",bio:"",avatar:"violet"});
       identity.current?.showModal();
@@ -61,11 +66,19 @@ export function ProfileSettings() {
   },[overview,me,loadOverview]);
   async function action(data:Record<string,unknown>,success = "") {
     setError("");  setPending(true);
+    const usernameAction=data.action==="create"||data.action==="edit";
+    const version=usernameVersion.current;
+    if(usernameAction)setUsernameError("");
     try {
       const result = await json<{me?:Profile;ok?:boolean}>(endpoint,{ method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({room:"general",...data}) });
       if (success) changed(success);
       return result;
-    } catch (error) { setError(error instanceof Error ? error.message : "The request failed."); return null; }
+    } catch (error) {
+      if(usernameAction&&error instanceof CommunityRequestError&&error.status===409&&error.message==="That username is already taken."){
+        if(version===usernameVersion.current)setUsernameError("This username is not available. Choose another one.");
+      }else setError(error instanceof Error ? error.message : "The request failed.");
+      return null;
+    }
     finally { setPending(false); }
   }
 
@@ -93,7 +106,7 @@ export function ProfileSettings() {
   }
 
   return <><button className="profile-trigger" aria-label="Profile and settings" title="Profile and settings" onClick={openProfile}>{me ? <Avatar id={me.id} name={me.display_name} theme={me.avatar}/> : <UserRound size={21}/>}</button>
-    <dialog className="action-dialog profile-dialog" ref={identity} onClose={() => { photoRequest.current++;setDraftPhoto(undefined);setError(""); setDraft({ username:"",display_name:"",bio:"",avatar:"violet" }); }} aria-labelledby="identity-title"><div className="panel-header"><h2 id="identity-title">{deleteOpen ? "Delete your identity" : settings ? "Data settings" : "Profile"}</h2><button className="icon-button" aria-label="Close profile" onClick={() => { identity.current?.close(); setError(""); }}><X size={18}/></button></div>
+    <dialog className="action-dialog profile-dialog" ref={identity} onClose={() => { photoRequest.current++;usernameVersion.current++;setUsernameError("");setDraftPhoto(undefined);setError(""); setDraft({ username:"",display_name:"",bio:"",avatar:"violet" }); }} aria-labelledby="identity-title"><div className="panel-header"><h2 id="identity-title">{deleteOpen ? "Delete your identity" : settings ? "Data settings" : "Profile"}</h2><button className="icon-button" aria-label="Close profile" onClick={() => { identity.current?.close(); setError(""); }}><X size={18}/></button></div>
       {!deleteOpen && <div className="profile-tabs"><button aria-pressed={!settings} onClick={() => setSettings(false)}><UserRound size={16}/> Profile</button><button aria-pressed={settings} onClick={() => setSettings(true)}><Settings2 size={16}/> Data settings</button></div>}
 {settings ? <section className="stack-form"><h3>On this browser</h3><p className="muted">Clear saved tools, recent activity, preferences, your local profile picture and your active workspace. Your public community profile is managed separately.</p>
 {confirmClear ? <div className="processor-actions"><button className="button destructive" onClick={async () => { try{ await clearLocal(); await clearWorkbenchLocalData(); await clearHomeTrayDraft(); await clearPersistentToolDrafts(); clearTextDraft(); clearPersonal(); clearLocalProfilePhoto(); window.location.reload(); }catch{setError("Could not clear data in this browser.");} }}>Confirm clear</button><button className="button button-outline" onClick={() => setConfirmClear(false)}>Cancel</button></div> : <button className="button button-outline" onClick={() => setConfirmClear(true)}><Trash2 size={16}/> Clear browser data</button>}
@@ -102,7 +115,10 @@ export function ProfileSettings() {
         {deleteOpen ? <><p>This removes your profile, messages, and reactions from the live community. Enter @{me?.username} without the @ to confirm.</p><label className="field"><span>Confirm username</span><input name="confirm_username" required autoComplete="off"/></label></> : <>
           <div className="profile-preview"><Avatar name={draft.display_name || draft.username || "?"} theme={draft.avatar} localPreview={previewPhoto}/><div><h3>{draft.display_name || draft.username || "Set up profile"}</h3><p>{draft.username ? "@"+draft.username : "Community profile"}</p></div></div>
           <p className="muted small">Your username, display name, bio and avatar color are public. Your picture stays in this browser.</p>
-          <div className="field-grid"><label className="field"><span>Username</span><input aria-label="Username" aria-describedby="username-help" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.username} minLength={3} maxLength={24} pattern="[A-Za-z][A-Za-z0-9_]{2,23}" required onChange={event => setDraft({...draft,username:event.target.value})}/><small id="username-help">Unique across Noxtez. Uppercase and lowercase count as the same name.</small></label>
+          <div className="field-grid"><label className="field"><span>Username</span><input aria-label="Username" aria-describedby={usernameError?"username-error username-help":"username-help"} aria-invalid={!!usernameError} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.username} minLength={3} maxLength={24} pattern="[A-Za-z][A-Za-z0-9_]{2,23}" required onChange={event => {
+            const username=event.target.value;
+            usernameVersion.current++;setUsernameError("");setDraft(previous=>({...previous,username}));
+          }}/>{usernameError&&<small className="form-error" id="username-error" role="alert">{usernameError}</small>}<small id="username-help">Unique across Noxtez. Uppercase and lowercase count as the same name.</small></label>
           <label className="field"><span>Display name</span><input value={draft.display_name} maxLength={48} onChange={event => setDraft({...draft,display_name:event.target.value})}/></label></div>
           <label className="field"><span>Bio</span><textarea maxLength={180} rows={2} value={draft.bio} onChange={event => setDraft({...draft,bio:event.target.value})}/></label>
           <div className="avatar-options">

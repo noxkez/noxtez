@@ -7,7 +7,7 @@ const today=new Date();
 today.setUTCHours(12,0,0,0);
 const clockStart=Number(today);
 
-function panel(page:Page) {return page.getByRole("dialog",{name:"Support Noxtez"});}
+function panel(page:Page) {return page.getByRole("dialog",{name:"A note from the creator"});}
 async function ready(page:Page) {
   await expect(page.locator("html")).toHaveAttribute("data-large",/^[01]$/);
 }
@@ -51,9 +51,9 @@ test("shows a native panel after one minute, then no sooner than thirty minutes 
   await expect(panel(page)).not.toBeVisible();
   await advanceTo(page,second);
   await expect(panel(page)).toBeVisible();
-  await panel(page).getByRole("button",{name:"Open official checkout"}).click();
-  await expect(panel(page).locator("iframe").contentFrame().getByText("Mock official checkout")).toBeVisible();
-  expect(requests).toHaveLength(1);
+  await expect(panel(page).getByRole("link",{name:"Buy me a coffee",exact:true})).toHaveAttribute("href","https://buymeacoffee.com/noxkez");
+  await expect(panel(page).locator("iframe")).toHaveCount(0);
+  expect(requests).toEqual([]);
 });
 
 test("retains the deadline across refresh and defers on editors and Home with a file",async({page})=>{
@@ -120,4 +120,24 @@ test("the automatic phone prompt stays link-only and makes no provider request",
   expect(requests).toEqual([]);
   await panel(page).getByRole("button",{name:"Maybe later"}).click();
   await expect(panel(page)).not.toBeVisible();
+});
+
+test("the support reminder waits while Tez chat is open",async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.clock.install({time:clockStart});
+  await page.clock.pauseAt(clockStart+5_000);
+  await page.goto("/");
+  await ready(page);
+  const first=await due(page);
+  await page.getByRole("button",{name:"Ask Tez",exact:true}).click();
+  const tez=page.getByRole("dialog",{name:"Tez assistant"});
+  await expect(tez).toBeVisible();
+  await advanceTo(page,first+5_000);
+  await expect(panel(page)).not.toBeVisible();
+  await tez.getByRole("button",{name:"Close Tez",exact:true}).click();
+  await expect(tez).not.toBeVisible();
+  await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
+  await advanceTo(page,first+55_000);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).locator("iframe")).toHaveCount(0);
 });

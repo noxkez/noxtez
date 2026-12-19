@@ -69,6 +69,55 @@ test.describe("Home file tray recovery",()=>{
     await expect(tray(page).locator("li b")).toHaveText([first.name]);
   });
 
+  test("a delayed browser copy reopens an untouched tray but cannot replace a newer pick",async({page,context})=>{
+    await page.goto("/");
+    await put(page,[first]);
+    await button(page,"Save tray in this browser").click();
+    await expect(button(page,"Forget saved tray")).toBeEnabled();
+
+    for(const pick of [false,true]){
+      const reopen=await context.newPage();
+      await reopen.addInitScript(()=>{
+        const original=indexedDB.open.bind(indexedDB);
+        let held=false;
+        Object.defineProperty(indexedDB,"open",{value:(name:string,version?:number)=>{
+          if(name!=="noxtez-home-tray-draft"||held)return original(name,version);
+          held=true;
+          let request:IDBOpenDBRequest;
+          const proxy={
+            get result(){return request.result;},
+            get error(){return request.error;},
+            onsuccess:null as IDBOpenDBRequest["onsuccess"],
+            onerror:null as IDBOpenDBRequest["onerror"],
+          };
+          window.addEventListener("test:release-home-draft",()=>{
+            request=original(name,version);
+            request.onsuccess=event=>{
+              proxy.onsuccess?.call(request,event);
+              // Access created its transaction before this sentinel transaction.
+              const marker=request.result.transaction("tray","readonly");
+              marker.objectStore("tray").get("saved");
+              marker.oncomplete=()=>{document.documentElement.dataset.homeDraftRead="done";};
+            };
+            request.onerror=event=>proxy.onerror?.call(request,event);
+          },{once:true});
+          return proxy;
+        }});
+      });
+      await reopen.goto("/");
+      await expect(button(reopen,"Choose files")).toBeEnabled();
+      await expect(tray(reopen)).toHaveCount(0);
+      if(pick){
+        await put(reopen,[second]);
+        await expect(tray(reopen).locator("li b")).toHaveText([second.name]);
+      }
+      await reopen.evaluate(()=>window.dispatchEvent(new Event("test:release-home-draft")));
+      await expect(reopen.locator("html")).toHaveAttribute("data-home-draft-read","done");
+      await expect(tray(reopen).locator("li b")).toHaveText([pick?second.name:first.name]);
+      await reopen.close();
+    }
+  });
+
   test("forget removes the saved browser tray without changing open files; Settings also clears it",async({page,context})=>{
     await page.goto("/");
     await put(page,[first]);

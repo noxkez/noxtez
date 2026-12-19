@@ -26,6 +26,6 @@ const theme = "try{document.documentElement.dataset.theme=localStorage.getItem('
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const [tools,tez,cookieStore] = await Promise.all([publicCatalog(),publicTezSettings(),cookies()]);
   const language = normalizedUiLanguage(cookieStore.get(uiLanguageCookie)?.value);
-  return <html lang={language} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html:theme }}/></head><body><Shell enabledIds={tools.map(tool => tool.id)} brand={brand} tezEnabled={tez.enabled} initialLanguage={language} supportUrl={configuredBuyMeACoffeeUrl(process.env.BUY_ME_A_COFFEE_URL)}>{children}</Shell></body></html>;
+  return <html lang={language} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html:theme }}/></head><body><Shell enabledIds={tools.map(tool => tool.id)} brand={brand} tezSettings={tez} initialLanguage={language} supportUrl={configuredBuyMeACoffeeUrl(process.env.BUY_ME_A_COFFEE_URL)}>{children}</Shell></body></html>;
 }
 

@@ -10,14 +10,3 @@ export function buyMeACoffeeUrl(value?: string): string | undefined {
 export function configuredBuyMeACoffeeUrl(value?: string): string | undefined {
   return value === undefined ? ownerCoffeePage : buyMeACoffeeUrl(value);
 }
-
-export function buyMeACoffeeWidgetUrl(value?: string): string | undefined {
-  const page = buyMeACoffeeUrl(value);
-  if (page !== ownerCoffeePage) return;
-  // Use the official checkout frame opened by the provider's launcher,
-  // without letting the launcher run against the Noxtez origin.
-  const target = new URL("https://buymeacoffee.com/widget/page/" + page.split("/").at(-1));
-  target.searchParams.set("description","Support me on Buy me a coffee!");
-  target.searchParams.set("color","#BD5FFF");
-  return target.href;
-}
