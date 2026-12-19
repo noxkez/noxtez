@@ -3,6 +3,7 @@ import {useEffect,useState} from "react";
 import {useRouter} from "next/navigation";
 import Link from "next/link";
 import {Clock,File,Monitor,Moon,Settings2,Sun,Star,Trash2} from "lucide-react";
+import { clearWorkbenchLocalData } from "@/lib/workbench-copy";
 import {clearPersonal,clearRecent,usePersonal} from "@/lib/personal";
 import {clearTextDraft} from "@/lib/workspace-drafts";
 import {listLocal,preference,clearLocal,forgetFile,dropCopies,type RecentFile} from "@/lib/local-files";
@@ -80,8 +81,8 @@ export function Preferences(){
   <section><div><h2>Larger input text</h2><p>Enlarge text in editors and form fields.</p></div>{flip("large","Larger input text",large)}</section>
   <section><div><h2>Private tool use</h2><p>Pause recording new tool visits and personal rankings on this device.</p></div>{flip("no-tools","Private tool use",!track)}</section>
   <section><div><h2>Recently used tools</h2><p>{personal.recent.length} tools in your history. Favorites are kept separately.</p></div><button className="button button-outline" onClick={clearRecent} disabled={!personal.recent.length}>Clear tool history</button></section>
-  <section><div><h2>Local data</h2><p>About {fileSize(stats)} of preferences, history, files and notes in this browser. This leaves your community account intact.</p></div>
-  {confirm?<div className="visual-row"><button className="button destructive" onClick={async()=>{try{await clearLocal();clearTextDraft();clearPersonal();window.location.reload();}catch{setNote("Could not clear local data.");}}}>Confirm clear</button><button className="button button-outline" onClick={()=>setConfirm(false)}>Cancel</button></div>:<button className="button button-outline" onClick={()=>setConfirm(true)}>Clear local data</button>}</section>
+  <section><div><h2>Local data</h2><p>About {fileSize(stats)} of preferences, history, files and notes in this browser, excluding your Workbench recovery copy. Clearing local data also removes that copy and leaves your community account intact.</p></div>
+  {confirm?<div className="visual-row"><button className="button destructive" onClick={async()=>{try{await clearLocal();await clearWorkbenchLocalData();clearTextDraft();clearPersonal();window.location.reload();}catch{setNote("Could not clear local data.");}}}>Confirm clear</button><button className="button button-outline" onClick={()=>setConfirm(false)}>Cancel</button></div>:<button className="button button-outline" onClick={()=>setConfirm(true)}>Clear local data</button>}</section>
   <p role="status">{issue||note}</p>
  </div>;
 }

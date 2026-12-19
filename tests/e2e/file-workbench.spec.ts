@@ -9,7 +9,7 @@ const csvFile = (name: string, content: string) => ({
 const workbenchInput = (page: Page) => page.locator('input[type="file"][aria-label="Choose a file"]');
 const button = (page: Page, name: string) => page.getByRole("button", {name, exact: true});
 async function choose(page: Page, file: ReturnType<typeof csvFile>) {
-  await expect(button(page, "Choose a file")).toBeEnabled();
+  await expect(page.getByRole("button", {name:/^Choose (?:a|another) file$/})).toBeEnabled();
   await workbenchInput(page).setInputFiles(file);
 }
 
@@ -77,8 +77,8 @@ test.describe("private file workbench", () => {
       {id: "0002", name: localFill, email: "[REDACTED]"}
     ]);
 
-    await button(page, "Forget this file").click();
-    await expect(page.getByText("File forgotten.", {exact: true})).toBeVisible();
+    await button(page, "Close this file").click();
+    await expect(page.getByText("File closed.", {exact: true})).toBeVisible();
     await page.reload();
     await choose(page, csvFile("next-week.csv",
       "id,name,email\n0003,  Cocoa  ,refresh@example.test\n0003,Cocoa,refresh@example.test\n0004,,"));
@@ -95,35 +95,68 @@ test.describe("private file workbench", () => {
     expect(unexpectedRequests).toEqual([]);
   });
 
-  test("refresh recovery respects explicit consent, and forget removes the copy", async ({page}) => {
-    const fileName = "tab-only-Recovery.csv";
-    const fileContent = csvFile(fileName, "id,value\n0001, sample ");
-    const checkbox = page.getByRole("checkbox", {name: "Keep this session on this device"});
-    const filename = page.getByText(fileName, {exact: true});
+  test("browser recovery is opt-in and survives a new tab without saving private options", async ({page, context}) => {
+    const fileName = "browser-Recovery.csv";
+    const fileContent = csvFile(fileName, "id,value\n0001, sample \n0002,");
+    const filename = page.getByRole("heading",{name:fileName,exact:true});
     await page.goto("/workbench");
     await choose(page, fileContent);
     await expect(filename).toBeVisible();
-    await expect(checkbox).not.toBeChecked();
     await page.reload();
     await expect(page).toHaveURL(/\/workbench(?:[/?#]|$)/);
     await expect(button(page, "Choose a file")).toBeEnabled();
     await expect(filename).toHaveCount(0);
     await choose(page, fileContent);
     await button(page, "Trim spaces").click();
-    await checkbox.click();
-    await expect(checkbox).toBeChecked();
-    await expect(page.getByText("A copy is stored in this browser for this tab for up to 12 hours.")).toBeVisible();
-    await page.reload();
-    await expect(filename).toBeVisible();
-    await expect(checkbox).toBeChecked();
+    await button(page, "Fill blank cells").click();
+    await page.getByLabel("Fill value").fill("private original");
     await button(page, "Run steps").click();
-    const output = await downloadResult(page);
-    expect(output.bytes.toString("utf8").trim().split(/\r?\n/)).toEqual(["id,value", "0001,sample"]);
-    await button(page, "Forget this file").click();
-    await expect(page.getByText("File forgotten.", {exact: true})).toBeVisible();
-    await page.reload();
-    await expect(button(page, "Choose a file")).toBeEnabled();
-    await expect(filename).toHaveCount(0);
+    await expect(button(page, "Download result")).toBeVisible();
+    await button(page, "Save browser copy").click();
+    await expect(page.getByText("Saved a browser copy of this file and its step list.")).toBeVisible();
+    const reopen=await context.newPage();
+    await reopen.clock.setFixedTime(new Date(Date.now()+31*24*60*60*1000));
+    await reopen.goto("/workbench");
+    await expect(reopen.getByRole("heading",{name:fileName,exact:true})).toBeVisible();
+    await expect(reopen.getByLabel("Fill value")).toHaveValue("");
+    await expect(button(reopen, "Download result")).toHaveCount(0);
+    await reopen.getByLabel("Fill value").fill("Unknown");
+    await button(reopen, "Run steps").click();
+    const output = await downloadResult(reopen);
+    expect(output.bytes.toString("utf8").trim().split(/\r?\n/)).toEqual(["id,value", "0001,sample", "0002,Unknown"]);
+    await button(reopen,"Forget saved copy").click();
+    await expect(reopen.getByText("Saved browser copy forgotten.",{exact:true})).toBeVisible();
+    await expect(button(page,"Forget saved copy")).toHaveCount(0);
+    await reopen.reload();
+    await expect(button(reopen,"Choose a file")).toBeEnabled();
+    await expect(reopen.getByRole("heading",{name:fileName,exact:true})).toHaveCount(0);
+    await reopen.close();
+  });
+
+  test("opening another file preserves the saved copy and stale confirmation cannot overwrite a replacement",async({page,context})=>{
+    await page.goto("/workbench");
+    await choose(page,csvFile("first.csv","id,value\n1,first"));
+    await button(page,"Save browser copy").click();
+    await expect(button(page,"Forget saved copy")).toBeVisible();
+    await choose(page,csvFile("unsaved.csv","id,value\n1,unsaved"));
+    await button(page,"Open saved copy").click();
+    await expect(page.getByRole("heading",{name:"first.csv",exact:true})).toBeVisible();
+    await choose(page,csvFile("stale.csv","id,value\n1,stale"));
+    await button(page,"Replace saved copy").click();
+
+    const other=await context.newPage();
+    await other.goto("/workbench");
+    await expect(other.getByRole("heading",{name:"first.csv",exact:true})).toBeVisible();
+    await choose(other,csvFile("winner.csv","id,value\n1,winner"));
+    await button(other,"Replace saved copy").click();
+    await button(other,"Confirm replacement").click();
+    await expect(other.getByText("Saved a browser copy of this file and its step list.")).toBeVisible();
+
+    await button(page,"Confirm replacement").click();
+    await expect(page.getByRole("alert").filter({hasText:"The saved copy changed in another tab."})).toBeVisible();
+    await button(page,"Open saved copy").click();
+    await expect(page.getByRole("heading",{name:"winner.csv",exact:true})).toBeVisible();
+    await other.close();
   });
 
   test("image downsize and WebP export retain the same aspect ratio", async ({page}) => {

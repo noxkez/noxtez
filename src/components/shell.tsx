@@ -16,6 +16,7 @@ const Tez = dynamic(() => import("./tez").then(module => module.Tez),{ loading: 
 const mainNav = [
   { href:"/", label:"home" as const, icon:House },
   { href:"/tools", label:"tools" as const, icon:Grid2X2 },
+  { href:"/workbench", label:"workbench" as const, icon:Workflow },
   { href:"/recent", label:"recent" as const, icon:Clock },
   { href:"/saved", label:"saved" as const, icon:Star }
 ];
@@ -79,13 +80,12 @@ export function Shell({ children, enabledIds, brand, tezEnabled, initialLanguage
     return <>
       <div className="nav-group">
         <span className="nav-label">{t.workspace}</span>
-        {mainNav.map(({ href,label,icon:Icon }) => <Link className={"nav-link " + (path === href ? "selected" : "")} href={href} key={href} title={t[label]} aria-current={path === href ? "page" : undefined}><Icon size={18}/><span>{t[label]}</span></Link>)}
+        {mainNav.map(({ href,label,icon:Icon }) => <Link className={"nav-link " + (path === href ? "selected" : "")} href={href} key={href} title={label === "workbench" ? "Workbench" : t[label]} aria-current={path === href ? "page" : undefined}><Icon size={18} aria-hidden="true"/><span>{label === "workbench" ? "Workbench" : t[label]}</span></Link>)}
         <Link className={"nav-link " + (path.startsWith("/community") ? "selected" : "")} href="/community" title={t.community}><MessagesSquare size={18}/><span>{t.community}</span></Link>
         <Link href="/settings" className={"nav-link "+(path==="/settings"?"selected":"")} title={t.settings}><Settings2 size={18}/><span>{t.settings}</span></Link>
       </div>
       <div className="nav-group nav-categories">
         <span className="nav-label">{t.categories}</span>
-        <Link className={"nav-link nav-green " + (path === "/workbench" ? "selected" : "")} href="/workbench" title="Workbench" aria-current={path === "/workbench" ? "page" : undefined}><Workflow size={17} aria-hidden="true"/><span>Workbench</span></Link>
         {navigationCategories.filter(category => tools.some(tool => tool.category === category.id)).map(category => <Link prefetch={false} className={"nav-link nav-"+category.color+" " + (path === "/categories/" + category.id ? "selected" : "")} key={category.id} href={"/categories/" + category.id} title={category.name} aria-current={path === "/categories/" + category.id ? "page" : undefined}><ToolIcon name={category.icon} size={17}/><span>{category.name}</span><small className="nav-count">{tools.filter(t=>t.category===category.id).length}</small></Link>)}
       </div>
 

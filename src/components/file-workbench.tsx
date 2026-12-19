@@ -5,13 +5,17 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Download, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fileSize, inspectFile, stageFiles, supportsInspectedFile, takeFiles } from "@/lib/files";
-import { forgetWorkspaceFileDraft, restoreWorkspaceFileDraft, saveWorkspaceFiles } from "@/lib/workspace-drafts";
+import { forgetWorkspaceFileDraft, restoreWorkspaceFileDraft } from "@/lib/workspace-drafts";
+import { forgetWorkbenchCopy, readWorkbenchCopy, safeWorkbenchSteps, saveWorkbenchCopy, updateWorkbenchCopySteps, watchWorkbenchCopy, type WorkbenchCopy } from "@/lib/workbench-copy";
 import styles from "./file-workbench.module.css";
 import { useCatalog } from "./catalog-context";
 
 type Kind = "csv" | "json" | "image" | "pdf";
 type Step = {id:string;options?:Record<string,string|number|boolean>};
 type Action = {id:string;label:string;description:string;option?:{key:string;label:string;placeholder?:string};outputKind?:Kind};
+type ActiveCopy = {revision:string;planRevision:string;pending:Promise<void>};
+type LegacyCopy = {revision:string;file:File};
+type SavedCopy = Pick<WorkbenchCopy,"revision"> & {name:string};
 type Alternative = {id:string;path:string;label:string};
 type Report = {kind:Kind;summary:string[];warnings:string[];recommended?:string[];links?:{label:string;href:string}[]};
 type Result = {blob:Blob;name:string;summary:string[]};
@@ -42,16 +46,7 @@ function after(actions:Engine["actions"], kind:Kind, steps:Step[]):Kind|null {
 
 /** Recipes and recovery plans store IDs and harmless numeric settings, never input values, filenames, or data. */
 function cleanPlan(raw:unknown, kind:Kind, engine:Engine):Step[] {
-  if(!Array.isArray(raw)||raw.length>maxSteps)return [];
-  const steps:Step[]=[];
-  for(const item of raw){
-    if(!item||typeof item!=="object"||typeof item.id!=="string")return [];
-    const step:Step={id:item.id};
-    const key=item.id==="image-resize"?"maxWidth":item.id==="image-webp"?"quality":null;
-    const value=key&&item.options?.[key];
-    if(key&&typeof value==="number"&&Number.isInteger(value)&&value>=0&&value<=20_000)step.options={[key]:value};
-    steps.push(step);
-  }
+  const steps=safeWorkbenchSteps(raw);
   return after(engine.actions, kind, steps) ? steps : [];
 }
 
@@ -85,7 +80,13 @@ export function FileWorkbench() {
   const [engine,setEngine]=useState<Engine|null>(null);
   const [report,setReport]=useState<Report|null>(null);
   const [steps,setSteps]=useState<Step[]>([]);
-  const [revision,setRevision]=useState("");
+  const active=useRef<ActiveCopy|null>(null);
+  const [saved,setSaved]=useState<SavedCopy|null>(null);
+  const [activeRevision,setActiveRevision]=useState("");
+  const [legacy,setLegacy]=useState<LegacyCopy|null>(null);
+  const [activeLegacy,setActiveLegacy]=useState("");
+  const [confirmReplace,setConfirmReplace]=useState<SavedCopy|null>(null);
+  const [planConflict,setPlanConflict]=useState(false);
   const [result,setResult]=useState<Result|null>(null);
   const [issue,setIssue]=useState("");
   const [status,setStatus]=useState("");
@@ -98,7 +99,19 @@ export function FileWorkbench() {
     doing.current=true;setBusy(true);return true;
   }
   function finish(){doing.current=false;setBusy(false);}
-  async function inspect(selected:File, recoveredRevision=""){
+  function adopt(copy:WorkbenchCopy|null){
+    active.current=copy?{revision:copy.revision,planRevision:copy.planRevision,pending:Promise.resolve()}:null;
+    setActiveRevision(copy?.revision??"");
+    setPlanConflict(false);
+  }
+  function displayCopy(copy:WorkbenchCopy|null){
+    setSaved(copy?{revision:copy.revision,name:copy.file.name}:null);
+    if(active.current&&active.current.revision!==copy?.revision)adopt(null);
+  }
+  async function refreshCopy(){try{displayCopy(await readWorkbenchCopy());}catch{/* Work can continue without recovery. */}}
+
+  async function inspect(selected:File, copy:WorkbenchCopy|null=null, legacyRevision=""){
+    adopt(copy);setActiveLegacy(legacyRevision);setConfirmReplace(null);
     setFile(selected);setReport(null);setEngine(null);setSteps([]);setRecipe([]);setResult(null);
     setIssue("");setStatus("");setStandalone(false);setAlternative(null);
     try{
@@ -115,40 +128,44 @@ export function FileWorkbench() {
       const worker=await openEngine(kind);
       const checked=await worker.inspect(selected);
       setEngine(worker);setReport(checked);setRecipe(savedPlan(checked.kind,worker));
-      if(recoveredRevision){
-        setSteps(cleanPlan(storedDraftPlan(recoveredRevision),checked.kind,worker));
+      if(copy||legacyRevision){
+        setSteps(cleanPlan(copy?.steps??storedDraftPlan(legacyRevision),checked.kind,worker));
         setStatus("Recovered the file and its step list. Re-enter private options and review before running.");
       }
     }catch(error){setIssue(message(error,"The file could not be inspected."));}
   }
 
   useEffect(()=>{
-    if(started.current)return;
-    started.current=true;
-    void (async ()=>{
-      const selected=takeFiles(tool)[0];
-      const draft=await restoreWorkspaceFileDraft(tool);
-      const prior=draft?.consent==="tab"?draft.revision:undefined;
-      if(selected){
-        if(prior)try{await forgetWorkspaceFileDraft(tool,prior);}catch{setIssue("Could not remove the earlier browser copy.");return;}
-        erasePlan();
-        await inspect(selected);
-      }else if(prior&&draft?.files[0]){
-        setRevision(prior);
-        await inspect(draft.files[0],prior);
-      }
-    })().finally(()=>setReady(true));
+    const unwatch=watchWorkbenchCopy(()=>void refreshCopy());
+    if(!started.current){
+      started.current=true;
+      void (async ()=>{
+        const selected=takeFiles(tool)[0];
+        const [copy,draft]=await Promise.all([
+          readWorkbenchCopy().catch(()=>null),restoreWorkspaceFileDraft(tool),
+        ]);
+        displayCopy(copy);
+        const earlier=draft?.consent==="tab"&&draft.revision&&draft.files[0]?{revision:draft.revision,file:draft.files[0]}:null;
+        setLegacy(earlier);
+        if(selected)await inspect(selected);
+        else if(copy)await inspect(copy.file,copy);
+        else if(earlier)await inspect(earlier.file,null,earlier.revision);
+      })().finally(()=>setReady(true));
+    }
+    return unwatch;
   },[]);
 
-  function writeRecovery(rev:string, plan:Step[], editEngine=engine, editReport=report){
-    if(!rev||!editEngine||!editReport)return;
-    try{sessionStorage.setItem(recoveryKey,JSON.stringify({revision:rev,steps:cleanPlan(plan,editReport.kind,editEngine)}));}
-    catch{setStatus("The file can be recovered, but this browser could not save the step list.");}
-  }
-
-  async function forgetCopy(){
-    if(revision)await forgetWorkspaceFileDraft(tool,revision);
-    erasePlan();setRevision("");
+  function writeRecovery(plan:Step[]){
+    const session=active.current;
+    if(!session||!engine||!report)return;
+    const safePlan=cleanPlan(plan,report.kind,engine);
+    session.pending=session.pending.then(async()=>{
+      if(active.current!==session)return;
+      const next=await updateWorkbenchCopySteps(session.revision,session.planRevision,safePlan);
+      if(active.current!==session)return;
+      if(!next){setPlanConflict(true);return;}
+      session.planRevision=next;
+    }).catch(()=>{if(active.current===session)setPlanConflict(true);});
   }
 
   async function select(files:FileList|null){
@@ -156,38 +173,89 @@ export function FileWorkbench() {
     if(files.length!==1){setIssue("Choose one file for this workflow.");return;}
     const selected=files[0]; // Capture before the picker clears its live FileList.
     if(!begin())return;
-    try{await forgetCopy();await inspect(selected);}
-    catch{setIssue("Could not remove the earlier browser copy. Try forgetting it before choosing another file.");}
+    try{await active.current?.pending;await inspect(selected);}
     finally{finish();}
   }
 
   async function clear(){
     if(!ready||!begin())return;
     try{
-      await forgetCopy();
-      setFile(null);setReport(null);setEngine(null);setSteps([]);setRecipe([]);setResult(null);setStandalone(false);setAlternative(null);setIssue("");setStatus("File forgotten.");
-    }catch{setIssue("Could not remove the browser copy. Try again or clear local copies in Settings.");}
+      await active.current?.pending;
+      adopt(null);setActiveLegacy("");setConfirmReplace(null);
+      setFile(null);setReport(null);setEngine(null);setSteps([]);setRecipe([]);setResult(null);setStandalone(false);setAlternative(null);setIssue("");setStatus("File closed.");
+    }finally{finish();}
+  }
+
+  async function forgetLegacy(){
+    if(!legacy||!begin())return;
+    try{
+      await forgetWorkspaceFileDraft(tool,legacy.revision);
+      erasePlan();setLegacy(null);setActiveLegacy("");setStatus("The earlier tab copy was removed.");
+    }catch{setIssue("Could not remove the earlier tab copy. Try again or clear this site's browser data.");}
     finally{finish();}
   }
 
-  async function keep(check:boolean){
-    if(!file||!report||!begin())return;
+  async function forgetSaved(){
+    if(!saved||!begin())return;
     setIssue("");setStatus("");
     try{
-      if(!check){await forgetCopy();setStatus("The local recovery copy was removed.");return;}
-      const saved=await saveWorkspaceFiles(tool,[file],"tab");
-      if(!saved){setIssue("This browser could not keep a local recovery copy.");return;}
-      setRevision(saved);
-      setStatus("A copy is stored in this browser for this tab for up to 12 hours.");
-      writeRecovery(saved,steps);
-    }catch{setIssue("Could not update the local recovery copy.");}
+      await active.current?.pending;
+      if(!await forgetWorkbenchCopy(saved.revision)){
+        await refreshCopy();
+        setIssue("The saved copy changed in another tab. Review it and try again.");
+        return;
+      }
+      displayCopy(null);setConfirmReplace(null);setStatus("Saved browser copy forgotten.");
+    }catch{setIssue("Could not remove the saved copy. Try again or clear this site's browser data.");}
+    finally{finish();}
+  }
+
+  async function openSaved(){
+    if(!begin())return;
+    try{
+      await active.current?.pending;
+      const copy=await readWorkbenchCopy();
+      displayCopy(copy);
+      if(copy)await inspect(copy.file,copy);
+      else setIssue("The saved copy is no longer available in this browser.");
+    }catch{setIssue("Could not reopen the saved copy.");}
+    finally{finish();}
+  }
+
+  async function openLegacy(){
+    if(!legacy||!begin())return;
+    try{
+      await active.current?.pending;
+      const draft=await restoreWorkspaceFileDraft(tool);
+      if(draft?.consent==="tab"&&draft.revision===legacy.revision&&draft.files[0])await inspect(draft.files[0],null,legacy.revision);
+      else{setLegacy(null);setActiveLegacy("");setIssue("The earlier tab copy is no longer available.");}
+    }finally{finish();}
+  }
+
+  async function keep(expectedRevision:string|null){
+    if(!file||!report||!engine||!begin())return;
+    setIssue("");setStatus("");
+    try{
+      const copy=await saveWorkbenchCopy(file,cleanPlan(steps,report.kind,engine),expectedRevision);
+      if(!copy){
+        await refreshCopy();setConfirmReplace(null);
+        setIssue("The saved copy changed in another tab. Review it before replacing it.");
+        return;
+      }
+      adopt(copy);displayCopy(copy);setConfirmReplace(null);
+      setStatus("Saved a browser copy of this file and its step list.");
+      if(activeLegacy){
+        try{await forgetWorkspaceFileDraft(tool,activeLegacy);erasePlan();setLegacy(null);setActiveLegacy("");}
+        catch{setIssue("The new browser copy is saved, but the earlier tab copy could not be removed.");}
+      }
+    }catch(error){setIssue(message(error,"This browser could not save a recovery copy."));}
     finally{finish();}
   }
 
   function edit(next:Step[]){
     if(!engine||!report||doing.current)return;
     if(!after(engine.actions,report.kind,next)){setIssue("That order does not work after conversion. Move or remove dependent steps first.");return;}
-    setSteps(next);setResult(null);setIssue("");setStatus("");writeRecovery(revision,next);
+    setSteps(next);setResult(null);setIssue("");setStatus("");writeRecovery(next);
   }
   function change(i:number,key:string,value:string|number|boolean){edit(steps.map((step,j)=>j===i?{id:step.id,options:{...step.options,[key]:value}}:step));}
   function move(i:number,to:number){const next=steps.slice();[next[i],next[to]]=[next[to],next[i]];edit(next);}
@@ -253,14 +321,38 @@ export function FileWorkbench() {
               <button type="button" className="button button-outline" disabled={busy} onClick={()=>{stageFiles(link.href.slice("/tools/".length),[file]);router.push(link.href);}}>{link.label}</button>
               <p>Opens the dedicated tool with the original file, not any pending workflow changes.</p>
             </div>:null)}
-            <label className={styles.check}><input type="checkbox" checked={!!revision} onChange={e=>void keep(e.currentTarget.checked)} disabled={busy||!ready}/> Keep this session on this device</label>
-            <p>Optional: keep a browser copy to recover this file and its step list in this tab after refresh. Recovery expires after 12 hours. Results and private options aren’t saved. Avoid this on shared devices.</p>
+            {activeRevision===saved?.revision&&saved
+              ? <p>This file is saved in this browser.</p>
+              : !confirmReplace&&<button className="button button-outline" type="button" disabled={busy||!ready}
+                  onClick={()=>saved?setConfirmReplace(saved):void keep(null)}>{saved?"Replace saved copy":"Save browser copy"}</button>}
+            {confirmReplace&&<div>
+              <p>Replace the browser copy of <strong>{confirmReplace.name}</strong> with this file?</p>
+              <div className={styles.row}>
+                <button className="button button-outline" type="button" disabled={busy} onClick={()=>void keep(confirmReplace.revision)}>Confirm replacement</button>
+                <button className="button button-outline" type="button" disabled={busy} onClick={()=>setConfirmReplace(null)}>Cancel replacement</button>
+              </div>
+            </div>}
+            {planConflict&&<p role="alert" className={styles.alert}>These step changes could not be saved. Open the saved copy to load the last saved steps, or keep working in this tab.</p>}
           </>}
             {alternative&&<div className={styles.row}><button type="button" className="button button-outline" disabled={busy} onClick={()=>{stageFiles(alternative.id,[file]);router.push(alternative.path);}}>{alternative.label}</button>
             <p>Choose a worksheet and export it to CSV, then use its CSV in Workbench. Formulas are not recalculated.</p></div>}
           {standalone&&!alternative&&<Link href="/" className="button button-outline">Find dedicated tools on Home</Link>}
-          <div className={styles.row}><button className="button button-outline" type="button" onClick={()=>void clear()} disabled={!ready||busy}><Trash2 size={16} aria-hidden="true"/> Forget this file</button></div>
+          <div className={styles.row}><button className="button button-outline" type="button" onClick={()=>void clear()} disabled={!ready||busy}>Close this file</button></div>
         </>}
+        <div>
+          <h3>Browser recovery</h3>
+          <p>Optional: save one file and its step list in this browser. There’s no time limit. Forget the copy here or clear site data to remove it. Your browser may clear it to free space. Results and private options aren’t saved. Avoid saving on shared devices.</p>
+          {saved&&<div className={styles.row}>
+            <p>Saved copy: <strong>{saved.name}</strong></p>
+            {(activeRevision!==saved.revision||planConflict)&&<button className="button button-outline" type="button" disabled={busy||!ready} onClick={()=>void openSaved()}>Open saved copy</button>}
+            <button className="button button-outline" type="button" disabled={busy||!ready} onClick={()=>void forgetSaved()}><Trash2 size={16} aria-hidden="true"/> Forget saved copy</button>
+          </div>}
+          {legacy&&<div className={styles.row}>
+            <p>An earlier copy is only available in this tab under its original expiry. It won’t be kept unless you save it again.</p>
+            {!activeLegacy&&<button className="button button-outline" type="button" disabled={busy||!ready} onClick={()=>void openLegacy()}>Open earlier tab copy</button>}
+            <button className="button button-outline" type="button" disabled={busy||!ready} onClick={()=>void forgetLegacy()}>Forget earlier tab copy</button>
+          </div>}
+        </div>
       </section>
       <section className={styles.card} aria-labelledby="workbench-steps">
         <h2 id="workbench-steps">2. Build your workflow</h2>
